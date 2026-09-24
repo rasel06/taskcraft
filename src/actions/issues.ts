@@ -22,7 +22,10 @@ import {
 import { dispatchNotification, issueRecipients, appUrl } from "@/lib/notify";
 import { getIssueStatuses, getActivityReferenceNames } from "@/lib/data";
 import { formatIssueChanges, type FieldChange } from "@/lib/notify/format";
-import { issueCreatedMessage, issueUpdatedMessage } from "@/lib/notify/templates";
+import {
+  issueCreatedMessage,
+  issueUpdatedMessage,
+} from "@/lib/notify/templates";
 
 export interface CreateIssueInput {
   title: string;
@@ -37,43 +40,61 @@ export interface CreateIssueInput {
   attachments?: IssueAttachment[];
 }
 
-const ISSUE_UPLOAD_PREFIX = "/uploads/issues/";
+const ISSUE_UPLOAD_PREFIX = "issues/";
 
 // Only keep attachments that point at files we stored ourselves.
-function sanitizeAttachments(attachments: IssueAttachment[] | undefined): IssueAttachment[] {
+function sanitizeAttachments(
+  attachments: IssueAttachment[] | undefined,
+): IssueAttachment[] {
   return parseIssueAttachments(JSON.stringify(attachments ?? [])).filter(
     (a) => a.url.startsWith(ISSUE_UPLOAD_PREFIX) && !a.url.includes(".."),
   );
 }
 
 function attachmentNames(raw: string): string | null {
-  return parseIssueAttachments(raw).map((a) => a.fileName).join(", ") || null;
+  return (
+    parseIssueAttachments(raw)
+      .map((a) => a.fileName)
+      .join(", ") || null
+  );
 }
 
 // Resolve a requested status against the project's own workflow. An empty
 // value falls back to that project's default status; unknown names are rejected.
-async function resolveIssueStatus(projectId: string, status: string | undefined) {
+async function resolveIssueStatus(
+  projectId: string,
+  status: string | undefined,
+) {
   const statuses = await getIssueStatuses(projectId);
   if (!status) return (statuses.find((s) => s.isDefault) ?? statuses[0]).name;
-  if (!statuses.some((s) => s.name === status)) throw new Error(`"${status}" is not a status in this project`);
+  if (!statuses.some((s) => s.name === status))
+    throw new Error(`"${status}" is not a status in this project`);
   return status;
 }
 
-export async function uploadIssueAttachment(projectId: string, formData: FormData): Promise<IssueAttachment> {
+export async function uploadIssueAttachment(
+  projectId: string,
+  formData: FormData,
+): Promise<IssueAttachment> {
   const user = await getCurrentUser();
   if (!user) throw new Error("Not signed in");
-  if (!(await canAccessProject(projectId, user))) throw new Error("You don't have access to this project");
+  if (!(await canAccessProject(projectId, user)))
+    throw new Error("You don't have access to this project");
 
   const file = formData.get("file");
   if (!(file instanceof File)) throw new Error("No file provided");
   if (file.size === 0) throw new Error("File is empty");
-  if (file.size > MAX_ATTACHMENT_SIZE) throw new Error("File is too large (max 10MB)");
+  if (file.size > MAX_ATTACHMENT_SIZE)
+    throw new Error("File is too large (max 10MB)");
   if (!isAllowedAttachment(file.name)) throw new Error("Unsupported file type");
 
   const bytes = Buffer.from(await file.arrayBuffer());
   const ext = path.extname(file.name).toLowerCase();
   const storedName = `${randomUUID()}${ext}`;
-  const uploadDir = path.join(process.cwd(), "public", "uploads", "issues");
+  const uploadDir = path.join(
+    process.end.UPLOAD_DIR ?? "/app/uploads",
+    "issues",
+  );
   await mkdir(uploadDir, { recursive: true });
   await writeFile(path.join(uploadDir, storedName), bytes);
 
@@ -94,10 +115,13 @@ export async function createIssue(input: CreateIssueInput) {
   if (!user) throw new Error("Not signed in");
   const assigneeIds = Array.from(new Set(input.assigneeIds ?? []));
 
-  const project = await prisma.project.findUnique({ where: { id: input.projectId } });
+  const project = await prisma.project.findUnique({
+    where: { id: input.projectId },
+  });
   if (!project) throw new Error("Project not found");
   // Any member of the project (or anyone who can see all projects) may create issues in it.
-  if (!(await canAccessProject(project.id, user))) throw new Error("You don't have access to this project");
+  if (!(await canAccessProject(project.id, user)))
+    throw new Error("You don't have access to this project");
   const status = await resolveIssueStatus(input.projectId, input.status);
 
   const issue = await prisma.$transaction(async (tx) => {
@@ -118,7 +142,9 @@ export async function createIssue(input: CreateIssueInput) {
         milestoneId: input.milestoneId || null,
         cycleId: input.cycleId || null,
         labels: (input.labels ?? []).join(","),
-        attachments: serializeIssueAttachments(sanitizeAttachments(input.attachments)),
+        attachments: serializeIssueAttachments(
+          sanitizeAttachments(input.attachments),
+        ),
         assignees: { create: assigneeIds.map((userId) => ({ userId })) },
       },
     });
@@ -154,7 +180,15 @@ export async function createIssue(input: CreateIssueInput) {
   return issue;
 }
 
-const TRACKED_FIELDS = ["title", "description", "status", "priority", "milestoneId", "cycleId", "labels"] as const;
+const TRACKED_FIELDS = [
+  "title",
+  "description",
+  "status",
+  "priority",
+  "milestoneId",
+  "cycleId",
+  "labels",
+] as const;
 
 export async function updateIssue(
   issueId: string,
@@ -185,12 +219,16 @@ export async function updateIssue(
       throw new Error(access.reason ?? "You can't edit this issue");
     }
   }
-  if (input.status !== undefined && input.status !== before.status) await resolveIssueStatus(before.projectId, input.status);
+  if (input.status !== undefined && input.status !== before.status)
+    await resolveIssueStatus(before.projectId, input.status);
 
   const { labels, assigneeIds, attachments, ...rest } = input;
   const data: Record<string, unknown> = { ...rest };
   if (labels !== undefined) data.labels = labels.join(",");
-  if (attachments !== undefined) data.attachments = serializeIssueAttachments(sanitizeAttachments(attachments));
+  if (attachments !== undefined)
+    data.attachments = serializeIssueAttachments(
+      sanitizeAttachments(attachments),
+    );
 
   const changes: FieldChange[] = [];
   const beforeAssigneeIds = before.assignees.map((a) => a.userId);
@@ -199,21 +237,40 @@ export async function updateIssue(
     const updated = await tx.issue.update({ where: { id: issueId }, data });
 
     for (const field of TRACKED_FIELDS) {
-      const fromValue = (before as unknown as Record<string, string | null>)[field];
-      const toValue = (updated as unknown as Record<string, string | null>)[field];
+      const fromValue = (before as unknown as Record<string, string | null>)[
+        field
+      ];
+      const toValue = (updated as unknown as Record<string, string | null>)[
+        field
+      ];
       if (fromValue === toValue || !(field in data)) continue;
       changes.push({ field, from: fromValue ?? null, to: toValue ?? null });
       await tx.issueActivity.create({
-        data: { issueId, field, fromValue: fromValue ?? null, toValue: toValue ?? null, userId: user?.id || null },
+        data: {
+          issueId,
+          field,
+          fromValue: fromValue ?? null,
+          toValue: toValue ?? null,
+          userId: user?.id || null,
+        },
       });
     }
 
-    if (attachments !== undefined && before.attachments !== updated.attachments) {
+    if (
+      attachments !== undefined &&
+      before.attachments !== updated.attachments
+    ) {
       const fromValue = attachmentNames(before.attachments);
       const toValue = attachmentNames(updated.attachments);
       changes.push({ field: "attachments", from: fromValue, to: toValue });
       await tx.issueActivity.create({
-        data: { issueId, field: "attachments", fromValue, toValue, userId: user?.id || null },
+        data: {
+          issueId,
+          field: "attachments",
+          fromValue,
+          toValue,
+          userId: user?.id || null,
+        },
       });
     }
 
@@ -224,13 +281,21 @@ export async function updateIssue(
       if (user && beforeSet.has(user.id) && !nextSet.has(user.id)) {
         throw new Error("You can't unassign yourself from an issue.");
       }
-      const sameSet = beforeSet.size === nextSet.size && beforeAssigneeIds.every((id) => nextSet.has(id));
+      const sameSet =
+        beforeSet.size === nextSet.size &&
+        beforeAssigneeIds.every((id) => nextSet.has(id));
       if (!sameSet) {
         await tx.issueAssignee.deleteMany({ where: { issueId } });
         if (nextIds.length > 0) {
-          await tx.issueAssignee.createMany({ data: nextIds.map((userId) => ({ issueId, userId })) });
+          await tx.issueAssignee.createMany({
+            data: nextIds.map((userId) => ({ issueId, userId })),
+          });
         }
-        changes.push({ field: "assignees", from: beforeAssigneeIds.join(",") || null, to: nextIds.join(",") || null });
+        changes.push({
+          field: "assignees",
+          from: beforeAssigneeIds.join(",") || null,
+          to: nextIds.join(",") || null,
+        });
         await tx.issueActivity.create({
           data: {
             issueId,
@@ -249,7 +314,10 @@ export async function updateIssue(
   revalidatePath("/", "layout");
 
   if (changes.length > 0) {
-    const finalAssigneeIds = assigneeIds !== undefined ? Array.from(new Set(assigneeIds)) : beforeAssigneeIds;
+    const finalAssigneeIds =
+      assigneeIds !== undefined
+        ? Array.from(new Set(assigneeIds))
+        : beforeAssigneeIds;
     const recipients = await issueRecipients(issue.projectId, finalAssigneeIds);
     if (recipients.length > 0) {
       const changeText = await formatIssueChanges(changes);
@@ -261,7 +329,11 @@ export async function updateIssue(
           changeText,
           url: appUrl(`/projects/${issue.projectId}?issue=${issue.id}`),
         }),
-        { event: "issue_updated", issueId: issue.id, projectId: issue.projectId },
+        {
+          event: "issue_updated",
+          issueId: issue.id,
+          projectId: issue.projectId,
+        },
       );
     }
   }
@@ -303,7 +375,9 @@ export interface IssueTimeline {
 }
 
 // Full audit trail of one issue, oldest first, for the card's Timeline dialog.
-export async function getIssueTimeline(issueId: string): Promise<IssueTimeline> {
+export async function getIssueTimeline(
+  issueId: string,
+): Promise<IssueTimeline> {
   const user = await getCurrentUser();
   if (!user) throw new Error("Not signed in");
 
@@ -321,12 +395,15 @@ export async function getIssueTimeline(issueId: string): Promise<IssueTimeline> 
       assignees: { select: { user: personSelect } },
       activity: {
         orderBy: { createdAt: "asc" },
-        include: { user: personSelect },
+        include: {
+          user: { select: { id: true, name: true, avatarUrl: true } },
+        },
       },
     },
   });
   if (!issue) throw new Error("Issue not found");
-  if (!(await canAccessProject(issue.projectId, user))) throw new Error("You don't have access to this issue");
+  if (!(await canAccessProject(issue.projectId, user)))
+    throw new Error("You don't have access to this issue");
 
   const assigneeIds = new Set(
     issue.activity
@@ -363,4 +440,16 @@ export async function getIssueTimeline(issueId: string): Promise<IssueTimeline> 
     names,
     people: Object.fromEntries(people.map((p) => [p.id, p])),
   };
+}
+
+function removedAttachmentPaths(
+  beforeRaw: string,
+  afterAttachments: IssueAttachment[],
+): string[] {
+  const before = parseIssueAttachments(beforeRaw);
+  const after = sanitizeAttachments(afterAttachments);
+
+  const afterPaths = new Set(after.map((a) => a.url));
+
+  return before.map((a) => a.url).filter((url) => !afterPaths.has(url));
 }
