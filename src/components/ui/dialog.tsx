@@ -12,15 +12,7 @@ const REACT_LAZY_TYPE = Symbol.for("react.lazy");
 type LazyNode = { $$typeof: symbol; _payload: PromiseLike<unknown> };
 
 function isLazyNode(node: unknown): node is LazyNode {
-<<<<<<< HEAD
-  return (
-    typeof node === "object" &&
-    node !== null &&
-    (node as LazyNode).$$typeof === REACT_LAZY_TYPE
-  );
-=======
   return typeof node === "object" && node !== null && (node as LazyNode).$$typeof === REACT_LAZY_TYPE;
->>>>>>> 8ba754f (Fix : /project route loading issue solved)
 }
 
 // A trigger element passed down from a Server Component (e.g. `trigger={<Button/>}`)
