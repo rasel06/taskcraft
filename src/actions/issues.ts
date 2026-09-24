@@ -4,7 +4,9 @@ import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
+
 import { prisma } from "@/lib/prisma";
+
 import {
   getCurrentUser,
   requirePermission,
@@ -12,6 +14,7 @@ import {
   canManageTeam,
   getIssueEditAccess,
 } from "@/lib/auth";
+
 import {
   isAllowedAttachment,
   MAX_ATTACHMENT_SIZE,
@@ -19,13 +22,19 @@ import {
   serializeIssueAttachments,
   type IssueAttachment,
 } from "@/lib/attachments";
+
 import { dispatchNotification, issueRecipients, appUrl } from "@/lib/notify";
+
 import { getIssueStatuses, getActivityReferenceNames } from "@/lib/data";
+
 import { formatIssueChanges, type FieldChange } from "@/lib/notify/format";
+
 import {
   issueCreatedMessage,
   issueUpdatedMessage,
 } from "@/lib/notify/templates";
+
+import { deleteUpload } from "@/lib/private-uploads";
 
 export interface CreateIssueInput {
   title: string;
@@ -59,43 +68,82 @@ function attachmentNames(raw: string): string | null {
   );
 }
 
-// Resolve a requested status against the project's own workflow. An empty
-// value falls back to that project's default status; unknown names are rejected.
+// Resolve a requested status against the project's own workflow.
+// An empty value falls back to that project's default status;
+// unknown names are rejected.
 async function resolveIssueStatus(
   projectId: string,
   status: string | undefined,
 ) {
   const statuses = await getIssueStatuses(projectId);
-  if (!status) return (statuses.find((s) => s.isDefault) ?? statuses[0]).name;
-  if (!statuses.some((s) => s.name === status))
+
+  if (!status) {
+    return (statuses.find((s) => s.isDefault) ?? statuses[0]).name;
+  }
+
+  if (!statuses.some((s) => s.name === status)) {
     throw new Error(`"${status}" is not a status in this project`);
+  }
+
   return status;
 }
 
+/**
+ * Upload an issue attachment to the private upload directory.
+ *
+ * Physical location:
+ *   ${UPLOAD_DIR}/issues/<uuid>.<extension>
+ *
+ * Database value:
+ *   issues/<uuid>.<extension>
+ */
 export async function uploadIssueAttachment(
   projectId: string,
   formData: FormData,
 ): Promise<IssueAttachment> {
   const user = await getCurrentUser();
-  if (!user) throw new Error("Not signed in");
-  if (!(await canAccessProject(projectId, user)))
+
+  if (!user) {
+    throw new Error("Not signed in");
+  }
+
+  if (!(await canAccessProject(projectId, user))) {
     throw new Error("You don't have access to this project");
+  }
 
   const file = formData.get("file");
-  if (!(file instanceof File)) throw new Error("No file provided");
-  if (file.size === 0) throw new Error("File is empty");
-  if (file.size > MAX_ATTACHMENT_SIZE)
+
+  if (!(file instanceof File)) {
+    throw new Error("No file provided");
+  }
+
+  if (file.size === 0) {
+    throw new Error("File is empty");
+  }
+
+  if (file.size > MAX_ATTACHMENT_SIZE) {
     throw new Error("File is too large (max 10MB)");
-  if (!isAllowedAttachment(file.name)) throw new Error("Unsupported file type");
+  }
+
+  if (!isAllowedAttachment(file.name)) {
+    throw new Error("Unsupported file type");
+  }
 
   const bytes = Buffer.from(await file.arrayBuffer());
+
   const ext = path.extname(file.name).toLowerCase();
+
   const storedName = `${randomUUID()}${ext}`;
+
   const uploadDir = path.join(
-    process.end.UPLOAD_DIR ?? "/app/uploads",
+    process.env.UPLOAD_DIR ?? "/app/uploads",
     "issues",
   );
-  await mkdir(uploadDir, { recursive: true });
+
+  await mkdir(uploadDir, {
+    recursive: true,
+  });
+
   await writeFile(path.join(uploadDir, storedName), bytes);
 
   return {
@@ -108,72 +156,126 @@ export async function uploadIssueAttachment(
 
 export async function createIssue(input: CreateIssueInput) {
   const title = input.title.trim();
-  if (!title) throw new Error("Issue title is required");
-  if (!input.projectId) throw new Error("Project is required");
+
+  if (!title) {
+    throw new Error("Issue title is required");
+  }
+
+  if (!input.projectId) {
+    throw new Error("Project is required");
+  }
 
   const user = await getCurrentUser();
-  if (!user) throw new Error("Not signed in");
+
+  if (!user) {
+    throw new Error("Not signed in");
+  }
+
   const assigneeIds = Array.from(new Set(input.assigneeIds ?? []));
 
   const project = await prisma.project.findUnique({
-    where: { id: input.projectId },
+    where: {
+      id: input.projectId,
+    },
   });
-  if (!project) throw new Error("Project not found");
-  // Any member of the project (or anyone who can see all projects) may create issues in it.
-  if (!(await canAccessProject(project.id, user)))
+
+  if (!project) {
+    throw new Error("Project not found");
+  }
+
+  // Any member of the project (or anyone who can see
+  // all projects) may create issues in it.
+  if (!(await canAccessProject(project.id, user))) {
     throw new Error("You don't have access to this project");
+  }
+
   const status = await resolveIssueStatus(input.projectId, input.status);
 
   const issue = await prisma.$transaction(async (tx) => {
     const team = await tx.team.update({
-      where: { id: project.teamId },
-      data: { issueCounter: { increment: 1 } },
+      where: {
+        id: project.teamId,
+      },
+      data: {
+        issueCounter: {
+          increment: 1,
+        },
+      },
     });
+
     const created = await tx.issue.create({
       data: {
         id: `${team.identifier}-${team.issueCounter}`,
         number: team.issueCounter,
+
         title,
+
         description: input.description?.trim() || null,
+
         status,
+
         priority: input.priority,
-        creatorId: user?.id || null,
+
+        creatorId: user.id || null,
+
         projectId: input.projectId,
+
         milestoneId: input.milestoneId || null,
+
         cycleId: input.cycleId || null,
+
         labels: (input.labels ?? []).join(","),
+
         attachments: serializeIssueAttachments(
           sanitizeAttachments(input.attachments),
         ),
-        assignees: { create: assigneeIds.map((userId) => ({ userId })) },
+
+        assignees: {
+          create: assigneeIds.map((userId) => ({
+            userId,
+          })),
+        },
       },
     });
+
     await tx.issueActivity.create({
       data: {
         issueId: created.id,
+
         field: "created",
+
         fromValue: null,
+
         toValue: created.status,
-        userId: user?.id || null,
+
+        userId: user.id || null,
       },
     });
+
     return created;
   });
 
   revalidatePath("/", "layout");
 
   const recipients = await issueRecipients(input.projectId, assigneeIds);
+
   if (recipients.length > 0) {
     await dispatchNotification(
       recipients,
+
       issueCreatedMessage({
         issueId: issue.id,
         title: issue.title,
         projectName: project.name,
-        actorName: user?.name ?? "someone",
+        actorName: user.name ?? "someone",
         url: appUrl(`/projects/${project.id}?issue=${issue.id}`),
       }),
-      { event: "issue_created", issueId: issue.id, projectId: project.id },
+
+      {
+        event: "issue_created",
+        issueId: issue.id,
+        projectId: project.id,
+      },
     );
   }
 
@@ -190,6 +292,37 @@ const TRACKED_FIELDS = [
   "labels",
 ] as const;
 
+/**
+ * Determine which physical attachment files were
+ * removed from an issue.
+ *
+ * Example:
+ *
+ * Before:
+ *   issues/a.jpg
+ *   issues/b.pdf
+ *
+ * After:
+ *   issues/a.jpg
+ *
+ * Result:
+ *   issues/b.pdf
+ */
+function removedAttachmentPaths(
+  beforeRaw: string,
+  afterAttachments: IssueAttachment[],
+): string[] {
+  const before = parseIssueAttachments(beforeRaw);
+
+  const after = sanitizeAttachments(afterAttachments);
+
+  const afterPaths = new Set(after.map((attachment) => attachment.url));
+
+  return before
+    .map((attachment) => attachment.url)
+    .filter((url) => !afterPaths.has(url));
+}
+
 export async function updateIssue(
   issueId: string,
   input: Partial<{
@@ -205,52 +338,114 @@ export async function updateIssue(
   }>,
 ) {
   const user = await getCurrentUser();
+
   const before = await prisma.issue.findUnique({
-    where: { id: issueId },
-    include: { assignees: true, project: { select: { teamId: true } } },
+    where: {
+      id: issueId,
+    },
+
+    include: {
+      assignees: true,
+
+      project: {
+        select: {
+          teamId: true,
+        },
+      },
+    },
   });
-  if (!before) throw new Error("Issue not found");
+
+  if (!before) {
+    throw new Error("Issue not found");
+  }
 
   const access = await getIssueEditAccess(issueId, user);
+
   if (!access.canEdit) {
-    // Cycle planning (moving issues in/out of a cycle) stays with whoever manages the team.
-    const cycleOnly = Object.keys(input).every((k) => k === "cycleId");
+    // Cycle planning (moving issues in/out
+    // of a cycle) stays with whoever manages
+    // the team.
+    const cycleOnly = Object.keys(input).every((key) => key === "cycleId");
+
     if (!(cycleOnly && (await canManageTeam(before.project.teamId, user)))) {
       throw new Error(access.reason ?? "You can't edit this issue");
     }
   }
-  if (input.status !== undefined && input.status !== before.status)
+
+  if (input.status !== undefined && input.status !== before.status) {
     await resolveIssueStatus(before.projectId, input.status);
+  }
 
   const { labels, assigneeIds, attachments, ...rest } = input;
-  const data: Record<string, unknown> = { ...rest };
-  if (labels !== undefined) data.labels = labels.join(",");
-  if (attachments !== undefined)
+
+  const data: Record<string, unknown> = {
+    ...rest,
+  };
+
+  if (labels !== undefined) {
+    data.labels = labels.join(",");
+  }
+
+  if (attachments !== undefined) {
     data.attachments = serializeIssueAttachments(
       sanitizeAttachments(attachments),
     );
+  }
 
   const changes: FieldChange[] = [];
-  const beforeAssigneeIds = before.assignees.map((a) => a.userId);
+
+  const beforeAssigneeIds = before.assignees.map((assignee) => assignee.userId);
+
+  /*
+   * Determine attachment files that will
+   * become unused before changing the DB.
+   *
+   * We only delete them after the transaction
+   * succeeds.
+   */
+  const removedFiles =
+    attachments !== undefined
+      ? removedAttachmentPaths(before.attachments, attachments)
+      : [];
 
   const issue = await prisma.$transaction(async (tx) => {
-    const updated = await tx.issue.update({ where: { id: issueId }, data });
+    const updated = await tx.issue.update({
+      where: {
+        id: issueId,
+      },
+
+      data,
+    });
 
     for (const field of TRACKED_FIELDS) {
       const fromValue = (before as unknown as Record<string, string | null>)[
         field
       ];
+
       const toValue = (updated as unknown as Record<string, string | null>)[
         field
       ];
-      if (fromValue === toValue || !(field in data)) continue;
-      changes.push({ field, from: fromValue ?? null, to: toValue ?? null });
+
+      if (fromValue === toValue || !(field in data)) {
+        continue;
+      }
+
+      changes.push({
+        field,
+        from: fromValue ?? null,
+        to: toValue ?? null,
+      });
+
       await tx.issueActivity.create({
         data: {
           issueId,
+
           field,
+
           fromValue: fromValue ?? null,
+
           toValue: toValue ?? null,
+
           userId: user?.id || null,
         },
       });
@@ -261,14 +456,27 @@ export async function updateIssue(
       before.attachments !== updated.attachments
     ) {
       const fromValue = attachmentNames(before.attachments);
+
       const toValue = attachmentNames(updated.attachments);
-      changes.push({ field: "attachments", from: fromValue, to: toValue });
+
+      changes.push({
+        field: "attachments",
+
+        from: fromValue,
+
+        to: toValue,
+      });
+
       await tx.issueActivity.create({
         data: {
           issueId,
+
           field: "attachments",
+
           fromValue,
+
           toValue,
+
           userId: user?.id || null,
         },
       });
@@ -276,32 +484,53 @@ export async function updateIssue(
 
     if (assigneeIds !== undefined) {
       const nextIds = Array.from(new Set(assigneeIds));
+
       const beforeSet = new Set(beforeAssigneeIds);
+
       const nextSet = new Set(nextIds);
+
       if (user && beforeSet.has(user.id) && !nextSet.has(user.id)) {
         throw new Error("You can't unassign yourself from an issue.");
       }
+
       const sameSet =
         beforeSet.size === nextSet.size &&
         beforeAssigneeIds.every((id) => nextSet.has(id));
+
       if (!sameSet) {
-        await tx.issueAssignee.deleteMany({ where: { issueId } });
+        await tx.issueAssignee.deleteMany({
+          where: {
+            issueId,
+          },
+        });
+
         if (nextIds.length > 0) {
           await tx.issueAssignee.createMany({
-            data: nextIds.map((userId) => ({ issueId, userId })),
+            data: nextIds.map((userId) => ({
+              issueId,
+              userId,
+            })),
           });
         }
+
         changes.push({
           field: "assignees",
+
           from: beforeAssigneeIds.join(",") || null,
+
           to: nextIds.join(",") || null,
         });
+
         await tx.issueActivity.create({
           data: {
             issueId,
+
             field: "assignees",
+
             fromValue: beforeAssigneeIds.join(",") || null,
+
             toValue: nextIds.join(",") || null,
+
             userId: user?.id || null,
           },
         });
@@ -311,6 +540,16 @@ export async function updateIssue(
     return updated;
   });
 
+  /*
+   * The database update succeeded.
+   *
+   * It is now safe to remove physical files that
+   * are no longer referenced by the issue.
+   */
+  if (removedFiles.length > 0) {
+    await Promise.all(removedFiles.map((file) => deleteUpload(file)));
+  }
+
   revalidatePath("/", "layout");
 
   if (changes.length > 0) {
@@ -318,20 +557,30 @@ export async function updateIssue(
       assigneeIds !== undefined
         ? Array.from(new Set(assigneeIds))
         : beforeAssigneeIds;
+
     const recipients = await issueRecipients(issue.projectId, finalAssigneeIds);
+
     if (recipients.length > 0) {
       const changeText = await formatIssueChanges(changes);
+
       await dispatchNotification(
         recipients,
+
         issueUpdatedMessage({
           issueId: issue.id,
+
           actorName: user?.name ?? "someone",
+
           changeText,
+
           url: appUrl(`/projects/${issue.projectId}?issue=${issue.id}`),
         }),
+
         {
           event: "issue_updated",
+
           issueId: issue.id,
+
           projectId: issue.projectId,
         },
       );
@@ -343,11 +592,58 @@ export async function updateIssue(
 
 export async function deleteIssue(issueId: string) {
   await requirePermission("delete_issues");
-  await prisma.issue.delete({ where: { id: issueId } });
+
+  /*
+   * Capture attachment paths before deleting
+   * the issue because Issue.attachments is stored
+   * directly on the Issue row.
+   */
+  const issue = await prisma.issue.findUnique({
+    where: {
+      id: issueId,
+    },
+
+    select: {
+      attachments: true,
+    },
+  });
+
+  if (!issue) {
+    throw new Error("Issue not found");
+  }
+
+  const attachments = parseIssueAttachments(issue.attachments);
+
+  /*
+   * Delete the database record first.
+   *
+   * If this succeeds, the files are no longer
+   * referenced by the application.
+   */
+  await prisma.issue.delete({
+    where: {
+      id: issueId,
+    },
+  });
+
+  /*
+   * Remove the corresponding physical files
+   * from the private upload directory.
+   */
+  if (attachments.length > 0) {
+    await Promise.all(
+      attachments.map((attachment) => deleteUpload(attachment.url)),
+    );
+  }
+
   revalidatePath("/", "layout");
 }
 
-type TimelinePerson = { id: string; name: string; avatarUrl: string | null };
+type TimelinePerson = {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+};
 
 export interface IssueTimeline {
   issue: {
@@ -360,6 +656,7 @@ export interface IssueTimeline {
     creator: TimelinePerson | null;
     assignees: TimelinePerson[];
   };
+
   events: {
     id: string;
     field: string;
@@ -368,22 +665,40 @@ export interface IssueTimeline {
     createdAt: string;
     user: TimelinePerson | null;
   }[];
-  // Names for ids referenced in event values (assignees, milestones, cycles).
+
+  // Names for ids referenced in event values
+  // (assignees, milestones, cycles).
   names: Record<string, string>;
-  // People referenced by assignee changes, for avatars in the timeline.
+
+  // People referenced by assignee changes,
+  // for avatars in the timeline.
   people: Record<string, TimelinePerson>;
 }
 
-// Full audit trail of one issue, oldest first, for the card's Timeline dialog.
+// Full audit trail of one issue,
+// oldest first, for the card's Timeline dialog.
 export async function getIssueTimeline(
   issueId: string,
 ): Promise<IssueTimeline> {
   const user = await getCurrentUser();
-  if (!user) throw new Error("Not signed in");
 
-  const personSelect = { select: { id: true, name: true, avatarUrl: true } } as const;
+  if (!user) {
+    throw new Error("Not signed in");
+  }
+
+  const personSelect = {
+    select: {
+      id: true,
+      name: true,
+      avatarUrl: true,
+    },
+  } as const;
+
   const issue = await prisma.issue.findUnique({
-    where: { id: issueId },
+    where: {
+      id: issueId,
+    },
+
     select: {
       id: true,
       title: true,
@@ -391,65 +706,99 @@ export async function getIssueTimeline(
       priority: true,
       createdAt: true,
       projectId: true,
+
       creator: personSelect,
-      assignees: { select: { user: personSelect } },
+
+      assignees: {
+        select: {
+          user: personSelect,
+        },
+      },
+
       activity: {
-        orderBy: { createdAt: "asc" },
+        orderBy: {
+          createdAt: "asc",
+        },
+
         include: {
-          user: { select: { id: true, name: true, avatarUrl: true } },
+          user: {
+            select: {
+              id: true,
+              name: true,
+              avatarUrl: true,
+            },
+          },
         },
       },
     },
   });
-  if (!issue) throw new Error("Issue not found");
-  if (!(await canAccessProject(issue.projectId, user)))
+
+  if (!issue) {
+    throw new Error("Issue not found");
+  }
+
+  if (!(await canAccessProject(issue.projectId, user))) {
     throw new Error("You don't have access to this issue");
+  }
 
   const assigneeIds = new Set(
     issue.activity
-      .filter((a) => a.field === "assignees")
-      .flatMap((a) => [a.fromValue, a.toValue])
-      .flatMap((v) => (v ? v.split(",").filter(Boolean) : [])),
+      .filter((activity) => activity.field === "assignees")
+      .flatMap((activity) => [activity.fromValue, activity.toValue])
+      .flatMap((value) => (value ? value.split(",").filter(Boolean) : [])),
   );
+
   const [names, people] = await Promise.all([
     getActivityReferenceNames(issue.activity),
+
     assigneeIds.size
-      ? prisma.user.findMany({ where: { id: { in: [...assigneeIds] } }, ...personSelect })
+      ? prisma.user.findMany({
+          where: {
+            id: {
+              in: [...assigneeIds],
+            },
+          },
+
+          ...personSelect,
+        })
       : Promise.resolve([] as TimelinePerson[]),
   ]);
 
   return {
     issue: {
       id: issue.id,
+
       projectId: issue.projectId,
+
       title: issue.title,
+
       status: issue.status,
+
       priority: issue.priority,
+
       createdAt: issue.createdAt.toISOString(),
+
       creator: issue.creator,
-      assignees: issue.assignees.map((a) => a.user),
+
+      assignees: issue.assignees.map((assignee) => assignee.user),
     },
-    events: issue.activity.map((a) => ({
-      id: a.id,
-      field: a.field,
-      fromValue: a.fromValue,
-      toValue: a.toValue,
-      createdAt: a.createdAt.toISOString(),
-      user: a.user,
+
+    events: issue.activity.map((activity) => ({
+      id: activity.id,
+
+      field: activity.field,
+
+      fromValue: activity.fromValue,
+
+      toValue: activity.toValue,
+
+      createdAt: activity.createdAt.toISOString(),
+
+      user: activity.user,
     })),
+
     names,
-    people: Object.fromEntries(people.map((p) => [p.id, p])),
+
+    people: Object.fromEntries(people.map((person) => [person.id, person])),
   };
-}
-
-function removedAttachmentPaths(
-  beforeRaw: string,
-  afterAttachments: IssueAttachment[],
-): string[] {
-  const before = parseIssueAttachments(beforeRaw);
-  const after = sanitizeAttachments(afterAttachments);
-
-  const afterPaths = new Set(after.map((a) => a.url));
-
-  return before.map((a) => a.url).filter((url) => !afterPaths.has(url));
 }

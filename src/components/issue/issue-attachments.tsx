@@ -2,8 +2,22 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Download, ExternalLink, FileText, Paperclip, Undo2, X } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  ExternalLink,
+  FileText,
+  Paperclip,
+  Undo2,
+  X,
+} from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   ATTACHMENT_ACCEPT,
   MAX_ATTACHMENT_SIZE,
@@ -14,6 +28,17 @@ import {
 } from "@/lib/attachments";
 import { uploadIssueAttachment } from "@/actions/issues";
 import { cn } from "@/lib/utils";
+
+function issueAttachmentUrl(
+  issueId: string,
+  attachment: IssueAttachment,
+): string {
+  const filename = attachment.url.replace(/^issues\//, "");
+
+  return `/api/uploads/issues/${encodeURIComponent(
+    issueId,
+  )}/${encodeURIComponent(filename)}`;
+}
 
 // A file picked in the browser but not uploaded yet. Uploading only happens
 // when the user presses the form's save/create button.
@@ -31,7 +56,10 @@ export function useStagedFiles() {
   }, [staged]);
 
   React.useEffect(
-    () => () => stagedRef.current.forEach((s) => s.previewUrl && URL.revokeObjectURL(s.previewUrl)),
+    () => () =>
+      stagedRef.current.forEach(
+        (s) => s.previewUrl && URL.revokeObjectURL(s.previewUrl),
+      ),
     [],
   );
 
@@ -49,7 +77,9 @@ export function useStagedFiles() {
       accepted.push({
         localId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
         file,
-        previewUrl: isImageAttachment(file.type) ? URL.createObjectURL(file) : null,
+        previewUrl: isImageAttachment(file.type)
+          ? URL.createObjectURL(file)
+          : null,
       });
     }
     if (accepted.length) setStaged((prev) => [...prev, ...accepted]);
@@ -73,7 +103,10 @@ export function useStagedFiles() {
   return { staged, add, remove, clear };
 }
 
-export async function uploadStagedFiles(projectId: string, staged: StagedFile[]): Promise<IssueAttachment[]> {
+export async function uploadStagedFiles(
+  projectId: string,
+  staged: StagedFile[],
+): Promise<IssueAttachment[]> {
   const uploaded: IssueAttachment[] = [];
   for (const s of staged) {
     const formData = new FormData();
@@ -81,7 +114,9 @@ export async function uploadStagedFiles(projectId: string, staged: StagedFile[])
     try {
       uploaded.push(await uploadIssueAttachment(projectId, formData));
     } catch (err) {
-      throw new Error(`${s.file.name}: ${err instanceof Error ? err.message : "upload failed"}`);
+      throw new Error(
+        `${s.file.name}: ${err instanceof Error ? err.message : "upload failed"}`,
+      );
     }
   }
   return uploaded;
@@ -144,19 +179,38 @@ interface TileProps {
   disabled?: boolean;
 }
 
-function AttachmentTile({ name, type, size, href, previewUrl, badge, dimmed, onRemove, onRestore, onPreview, disabled }: TileProps) {
+function AttachmentTile({
+  name,
+  type,
+  size,
+  href,
+  previewUrl,
+  badge,
+  dimmed,
+  onRemove,
+  onRestore,
+  onPreview,
+  disabled,
+}: TileProps) {
   const body = (
     <>
       <div className="flex h-20 w-full items-center justify-center overflow-hidden rounded-t-md bg-muted/40">
         {previewUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={previewUrl} alt={name} className="h-full w-full object-cover" />
+          <img
+            src={previewUrl}
+            alt={name}
+            className="h-full w-full object-cover"
+          />
         ) : (
           <FileText className="h-7 w-7 text-faint-foreground" />
         )}
       </div>
       <div className="flex flex-col px-2 py-1.5">
-        <span className="truncate text-xs font-medium text-foreground" title={name}>
+        <span
+          className="truncate text-xs font-medium text-foreground"
+          title={name}
+        >
           {name}
         </span>
         <span className="text-[10px] text-faint-foreground">
@@ -175,11 +229,22 @@ function AttachmentTile({ name, type, size, href, previewUrl, badge, dimmed, onR
       )}
     >
       {onPreview && !dimmed ? (
-        <button type="button" onClick={onPreview} className="block w-full text-left" title={`Preview ${name}`}>
+        <button
+          type="button"
+          onClick={onPreview}
+          className="block w-full text-left"
+          title={`Preview ${name}`}
+        >
           {body}
         </button>
       ) : href && !dimmed ? (
-        <a href={href} target="_blank" rel="noreferrer" download={isImageAttachment(type) ? undefined : name} className="block">
+        <a
+          href={href}
+          target="_blank"
+          rel="noreferrer"
+          download={isImageAttachment(type) ? undefined : name}
+          className="block"
+        >
           {body}
         </a>
       ) : (
@@ -212,6 +277,7 @@ function AttachmentTile({ name, type, size, href, previewUrl, badge, dimmed, onR
 }
 
 export function AttachmentGrid({
+  issueId,
   saved = [],
   removedUrls,
   staged = [],
@@ -221,6 +287,7 @@ export function AttachmentGrid({
   onPreviewSaved,
   disabled,
 }: {
+  issueId: string;
   saved?: IssueAttachment[];
   removedUrls?: Set<string>;
   staged?: StagedFile[];
@@ -239,12 +306,20 @@ export function AttachmentGrid({
           name={a.fileName}
           type={a.fileType}
           size={a.fileSize}
-          href={a.url}
-          previewUrl={isImageAttachment(a.fileType) ? a.url : null}
+          href={issueAttachmentUrl(issueId, a)}
+          previewUrl={
+            isImageAttachment(a.fileType)
+              ? issueAttachmentUrl(issueId, a)
+              : null
+          }
           dimmed={removedUrls?.has(a.url)}
           onRemove={onRemoveSaved ? () => onRemoveSaved(a.url) : undefined}
           onRestore={onRestoreSaved ? () => onRestoreSaved(a.url) : undefined}
-          onPreview={onPreviewSaved && isPreviewableAttachment(a) ? () => onPreviewSaved(i) : undefined}
+          onPreview={
+            onPreviewSaved && isPreviewableAttachment(a)
+              ? () => onPreviewSaved(i)
+              : undefined
+          }
           disabled={disabled}
         />
       ))}
@@ -257,7 +332,9 @@ export function AttachmentGrid({
           href={s.previewUrl}
           previewUrl={s.previewUrl}
           badge="unsaved"
-          onRemove={onRemoveStaged ? () => onRemoveStaged(s.localId) : undefined}
+          onRemove={
+            onRemoveStaged ? () => onRemoveStaged(s.localId) : undefined
+          }
           disabled={disabled}
         />
       ))}
@@ -266,7 +343,10 @@ export function AttachmentGrid({
 }
 
 function isPdfAttachment(a: IssueAttachment) {
-  return a.fileType === "application/pdf" || a.fileName.toLowerCase().endsWith(".pdf");
+  return (
+    a.fileType === "application/pdf" ||
+    a.fileName.toLowerCase().endsWith(".pdf")
+  );
 }
 
 export function isPreviewableAttachment(a: IssueAttachment) {
@@ -276,15 +356,18 @@ export function isPreviewableAttachment(a: IssueAttachment) {
 // Full-size preview for images and PDFs, with prev/next across the issue's
 // attachments. Other file types fall back to a download prompt.
 export function AttachmentPreviewDialog({
+  issueId,
   attachments,
   index,
   onIndexChange,
 }: {
+  issueId: string;
   attachments: IssueAttachment[];
   index: number | null;
   onIndexChange: (index: number | null) => void;
 }) {
   const current = index !== null ? attachments[index] : undefined;
+  const currentUrl = current ? issueAttachmentUrl(issueId, current) : null;
   const count = attachments.length;
 
   function step(delta: number) {
@@ -293,7 +376,10 @@ export function AttachmentPreviewDialog({
   }
 
   return (
-    <Dialog open={!!current} onOpenChange={(next) => !next && onIndexChange(null)}>
+    <Dialog
+      open={!!current}
+      onOpenChange={(next) => !next && onIndexChange(null)}
+    >
       <DialogContent
         size="xl"
         className="flex h-[85vh] flex-col overflow-hidden"
@@ -319,10 +405,19 @@ export function AttachmentPreviewDialog({
                     {index! + 1} / {count}
                   </span>
                 )}
-                <a href={current.url} target="_blank" rel="noreferrer" className="ml-auto flex items-center gap-1 hover:text-foreground">
+                <a
+                  href={currentUrl!}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="ml-auto flex items-center gap-1 hover:text-foreground"
+                >
                   <ExternalLink className="h-3.5 w-3.5" /> Open
                 </a>
-                <a href={current.url} download={current.fileName} className="flex items-center gap-1 hover:text-foreground">
+                <a
+                  href={currentUrl!}
+                  download={current.fileName}
+                  className="flex items-center gap-1 hover:text-foreground"
+                >
                   <Download className="h-3.5 w-3.5" /> Download
                 </a>
               </div>
@@ -331,15 +426,25 @@ export function AttachmentPreviewDialog({
             <div className="relative flex min-h-0 flex-1 items-center justify-center bg-muted/30">
               {isImageAttachment(current.fileType) ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={current.url} alt={current.fileName} draggable={false} className="max-h-full max-w-full object-contain" />
+                <img
+                  src={currentUrl!}
+                  alt={current.fileName}
+                  draggable={false}
+                  className="max-h-full max-w-full object-contain"
+                />
               ) : isPdfAttachment(current) ? (
-                <iframe key={current.url} src={current.url} title={current.fileName} className="h-full w-full border-0 bg-white" />
+                <iframe
+                  key={currentUrl!}
+                  src={currentUrl!}
+                  title={current.fileName}
+                  className="h-full w-full border-0 bg-white"
+                />
               ) : (
                 <div className="flex flex-col items-center gap-3 text-sm text-muted-foreground">
                   <FileText className="h-10 w-10 text-faint-foreground" />
                   <span>No preview available for this file type.</span>
                   <a
-                    href={current.url}
+                    href={currentUrl!}
                     download={current.fileName}
                     className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted"
                   >
@@ -380,12 +485,18 @@ export function AttachmentPreviewDialog({
                     title={a.fileName}
                     className={cn(
                       "flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded border bg-muted/40",
-                      i === index ? "border-primary ring-1 ring-primary" : "border-border opacity-70 hover:opacity-100",
+                      i === index
+                        ? "border-primary ring-1 ring-primary"
+                        : "border-border opacity-70 hover:opacity-100",
                     )}
                   >
                     {isImageAttachment(a.fileType) ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={a.url} alt="" className="h-full w-full object-cover" />
+                      <img
+                        src={issueAttachmentUrl(issueId, a)}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
                     ) : (
                       <span className="flex flex-col items-center text-[9px] font-medium uppercase text-faint-foreground">
                         <FileText className="h-4 w-4" />

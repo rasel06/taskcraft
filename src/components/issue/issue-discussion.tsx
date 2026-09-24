@@ -7,8 +7,19 @@ import { Pencil, Trash2, Paperclip, X, FileText, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/shared/user-avatar";
-import { addComment, updateComment, deleteComment, uploadCommentAttachment, type CommentAttachmentInput } from "@/actions/comments";
-import { ATTACHMENT_ACCEPT, MAX_ATTACHMENT_SIZE, isAllowedAttachment, formatFileSize } from "@/lib/attachments";
+import {
+  addComment,
+  updateComment,
+  deleteComment,
+  uploadCommentAttachment,
+  type CommentAttachmentInput,
+} from "@/actions/comments";
+import {
+  ATTACHMENT_ACCEPT,
+  MAX_ATTACHMENT_SIZE,
+  isAllowedAttachment,
+  formatFileSize,
+} from "@/lib/attachments";
 import { cn } from "@/lib/utils";
 
 export interface IssueCommentAttachmentEntry {
@@ -59,10 +70,22 @@ async function uploadFiles(
 ) {
   for (const file of files) {
     const localId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const error = file.size > MAX_ATTACHMENT_SIZE ? "Too large (max 10MB)" : !isAllowedAttachment(file.name) ? "Unsupported file type" : null;
+    const error =
+      file.size > MAX_ATTACHMENT_SIZE
+        ? "Too large (max 10MB)"
+        : !isAllowedAttachment(file.name)
+          ? "Unsupported file type"
+          : null;
     setPending((prev) => [
       ...prev,
-      { localId, fileName: file.name, fileType: file.type, fileSize: file.size, uploading: !error, error: error ?? undefined },
+      {
+        localId,
+        fileName: file.name,
+        fileType: file.type,
+        fileSize: file.size,
+        uploading: !error,
+        error: error ?? undefined,
+      },
     ]);
     if (error) continue;
     try {
@@ -70,23 +93,48 @@ async function uploadFiles(
       formData.set("file", file);
       const result = await uploadCommentAttachment(issueId, formData);
       setPending((prev) =>
-        prev.map((p) => (p.localId === localId ? { ...p, uploading: false, ...result } : p)),
+        prev.map((p) =>
+          p.localId === localId ? { ...p, uploading: false, ...result } : p,
+        ),
       );
     } catch (err) {
       setPending((prev) =>
-        prev.map((p) => (p.localId === localId ? { ...p, uploading: false, error: err instanceof Error ? err.message : "Upload failed" } : p)),
+        prev.map((p) =>
+          p.localId === localId
+            ? {
+                ...p,
+                uploading: false,
+                error: err instanceof Error ? err.message : "Upload failed",
+              }
+            : p,
+        ),
       );
     }
   }
 }
 
-function readyAttachments(pending: PendingAttachment[]): CommentAttachmentInput[] {
+function readyAttachments(
+  pending: PendingAttachment[],
+): CommentAttachmentInput[] {
   return pending
-    .filter((p): p is PendingAttachment & { url: string } => !!p.url && !p.error)
-    .map((p) => ({ fileName: p.fileName, fileType: p.fileType, fileSize: p.fileSize, url: p.url }));
+    .filter(
+      (p): p is PendingAttachment & { url: string } => !!p.url && !p.error,
+    )
+    .map((p) => ({
+      fileName: p.fileName,
+      fileType: p.fileType,
+      fileSize: p.fileSize,
+      url: p.url,
+    }));
 }
 
-function AttachmentStaging({ pending, onRemove }: { pending: PendingAttachment[]; onRemove: (localId: string) => void }) {
+function AttachmentStaging({
+  pending,
+  onRemove,
+}: {
+  pending: PendingAttachment[];
+  onRemove: (localId: string) => void;
+}) {
   if (pending.length === 0) return null;
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -95,14 +143,28 @@ function AttachmentStaging({ pending, onRemove }: { pending: PendingAttachment[]
           key={p.localId}
           className={cn(
             "flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs",
-            p.error ? "border-red-300 bg-red-50 text-red-600 dark:border-red-900 dark:bg-red-950/40 dark:text-red-400" : "border-border bg-muted/30 text-foreground",
+            p.error
+              ? "border-red-300 bg-red-50 text-red-600 dark:border-red-900 dark:bg-red-950/40 dark:text-red-400"
+              : "border-border bg-muted/30 text-foreground",
           )}
         >
-          {p.uploading ? <Loader2 className="h-3 w-3 shrink-0 animate-spin" /> : <FileText className="h-3 w-3 shrink-0" />}
+          {p.uploading ? (
+            <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+          ) : (
+            <FileText className="h-3 w-3 shrink-0" />
+          )}
           <span className="max-w-32 truncate">{p.fileName}</span>
-          {!p.uploading && !p.error && <span className="text-faint-foreground">{formatFileSize(p.fileSize)}</span>}
+          {!p.uploading && !p.error && (
+            <span className="text-faint-foreground">
+              {formatFileSize(p.fileSize)}
+            </span>
+          )}
           {p.error && <span className="text-red-500">{p.error}</span>}
-          <button type="button" onClick={() => onRemove(p.localId)} className="hover:text-red-400">
+          <button
+            type="button"
+            onClick={() => onRemove(p.localId)}
+            className="hover:text-red-400"
+          >
             <X className="h-3 w-3" />
           </button>
         </div>
@@ -111,26 +173,51 @@ function AttachmentStaging({ pending, onRemove }: { pending: PendingAttachment[]
   );
 }
 
-function AttachmentView({ attachment }: { attachment: IssueCommentAttachmentEntry }) {
+function AttachmentView({
+  attachment,
+}: {
+  attachment: IssueCommentAttachmentEntry;
+}) {
+  const attachmentUrl = `/api/uploads/comments/${encodeURIComponent(
+    attachment.id,
+  )}`;
+
   const isImage = attachment.fileType.startsWith("image/");
+
   if (isImage) {
     return (
-      <a href={attachment.url} target="_blank" rel="noreferrer" className="block w-fit">
-        <img src={attachment.url} alt={attachment.fileName} className="max-h-48 max-w-full rounded-md border border-border object-cover" />
+      <a
+        href={attachmentUrl}
+        target="_blank"
+        rel="noreferrer"
+        className="block w-fit"
+      >
+        <img
+          src={attachmentUrl}
+          alt={attachment.fileName}
+          className="max-h-48 max-w-full rounded-md border border-border object-cover"
+        />
       </a>
     );
   }
+
   return (
     <a
-      href={attachment.url}
+      href={attachmentUrl}
       download={attachment.fileName}
       target="_blank"
       rel="noreferrer"
       className="flex items-center gap-2 rounded-md border border-border bg-background/60 px-2.5 py-1.5 text-xs hover:bg-muted"
     >
       <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-      <span className="max-w-40 truncate font-medium">{attachment.fileName}</span>
-      <span className="shrink-0 text-faint-foreground">{formatFileSize(attachment.fileSize)}</span>
+
+      <span className="max-w-40 truncate font-medium">
+        {attachment.fileName}
+      </span>
+
+      <span className="shrink-0 text-faint-foreground">
+        {formatFileSize(attachment.fileSize)}
+      </span>
     </a>
   );
 }
@@ -147,11 +234,15 @@ export function IssueDiscussion({
   const router = useRouter();
   const [localComments, setLocalComments] = React.useState(comments);
   const [commentText, setCommentText] = React.useState("");
-  const [commentAttachments, setCommentAttachments] = React.useState<PendingAttachment[]>([]);
+  const [commentAttachments, setCommentAttachments] = React.useState<
+    PendingAttachment[]
+  >([]);
   const [posting, setPosting] = React.useState(false);
   const [replyingId, setReplyingId] = React.useState<string | null>(null);
   const [replyText, setReplyText] = React.useState("");
-  const [replyAttachments, setReplyAttachments] = React.useState<PendingAttachment[]>([]);
+  const [replyAttachments, setReplyAttachments] = React.useState<
+    PendingAttachment[]
+  >([]);
   const [replying, setReplying] = React.useState(false);
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [editText, setEditText] = React.useState("");
@@ -165,7 +256,8 @@ export function IssueDiscussion({
 
   const currentUserId = currentUser?.id;
   const topLevel = localComments.filter((c) => !c.parentId);
-  const repliesOf = (id: string) => localComments.filter((c) => c.parentId === id);
+  const repliesOf = (id: string) =>
+    localComments.filter((c) => c.parentId === id);
 
   function startReply(id: string) {
     setReplyingId(id);
@@ -183,7 +275,12 @@ export function IssueDiscussion({
   async function submitTop() {
     const text = commentText.trim();
     const attachments = readyAttachments(commentAttachments);
-    if ((!text && attachments.length === 0) || posting || commentAttachments.some((p) => p.uploading)) return;
+    if (
+      (!text && attachments.length === 0) ||
+      posting ||
+      commentAttachments.some((p) => p.uploading)
+    )
+      return;
     const tempId = `temp-${Date.now()}`;
     setLocalComments((prev) => [
       ...prev,
@@ -194,7 +291,10 @@ export function IssueDiscussion({
         updatedAt: new Date().toISOString(),
         parentId: null,
         user: currentUser ?? null,
-        attachments: attachments.map((a, i) => ({ id: `${tempId}-${i}`, ...a })),
+        attachments: attachments.map((a, i) => ({
+          id: `${tempId}-${i}`,
+          ...a,
+        })),
       },
     ]);
     setCommentText("");
@@ -221,7 +321,9 @@ export function IssueDiscussion({
     } catch (err) {
       setLocalComments((prev) => prev.filter((c) => c.id !== tempId));
       setCommentText(text);
-      toast.error(err instanceof Error ? err.message : "Failed to post comment");
+      toast.error(
+        err instanceof Error ? err.message : "Failed to post comment",
+      );
     } finally {
       setPosting(false);
     }
@@ -230,7 +332,12 @@ export function IssueDiscussion({
   async function submitReply(parentId: string) {
     const text = replyText.trim();
     const attachments = readyAttachments(replyAttachments);
-    if ((!text && attachments.length === 0) || replying || replyAttachments.some((p) => p.uploading)) return;
+    if (
+      (!text && attachments.length === 0) ||
+      replying ||
+      replyAttachments.some((p) => p.uploading)
+    )
+      return;
     const tempId = `temp-${Date.now()}`;
     const target = localComments.find((c) => c.id === parentId);
     const resolvedParentId = target?.parentId ?? parentId;
@@ -243,7 +350,10 @@ export function IssueDiscussion({
         updatedAt: new Date().toISOString(),
         parentId: resolvedParentId,
         user: currentUser ?? null,
-        attachments: attachments.map((a, i) => ({ id: `${tempId}-${i}`, ...a })),
+        attachments: attachments.map((a, i) => ({
+          id: `${tempId}-${i}`,
+          ...a,
+        })),
       },
     ]);
     setReplyingId(null);
@@ -280,29 +390,41 @@ export function IssueDiscussion({
     const text = editText.trim();
     if (!text || saving) return;
     const previous = localComments.find((c) => c.id === commentId)?.body ?? "";
-    setLocalComments((prev) => prev.map((c) => (c.id === commentId ? { ...c, body: text } : c)));
+    setLocalComments((prev) =>
+      prev.map((c) => (c.id === commentId ? { ...c, body: text } : c)),
+    );
     setEditingId(null);
     setSaving(true);
     try {
       await updateComment(commentId, text);
       router.refresh();
     } catch (err) {
-      setLocalComments((prev) => prev.map((c) => (c.id === commentId ? { ...c, body: previous } : c)));
-      toast.error(err instanceof Error ? err.message : "Failed to save comment");
+      setLocalComments((prev) =>
+        prev.map((c) => (c.id === commentId ? { ...c, body: previous } : c)),
+      );
+      toast.error(
+        err instanceof Error ? err.message : "Failed to save comment",
+      );
     } finally {
       setSaving(false);
     }
   }
 
   async function remove(commentId: string) {
-    const removed = localComments.filter((c) => c.id === commentId || c.parentId === commentId);
-    setLocalComments((prev) => prev.filter((c) => c.id !== commentId && c.parentId !== commentId));
+    const removed = localComments.filter(
+      (c) => c.id === commentId || c.parentId === commentId,
+    );
+    setLocalComments((prev) =>
+      prev.filter((c) => c.id !== commentId && c.parentId !== commentId),
+    );
     try {
       await deleteComment(commentId);
       router.refresh();
     } catch (err) {
       setLocalComments((prev) => [...prev, ...removed]);
-      toast.error(err instanceof Error ? err.message : "Failed to delete comment");
+      toast.error(
+        err instanceof Error ? err.message : "Failed to delete comment",
+      );
     }
   }
 
@@ -314,12 +436,29 @@ export function IssueDiscussion({
 
     return (
       <div key={c.id} className={cn("flex flex-col gap-2", isReply && "mt-2")}>
-        <div className={cn("flex items-end gap-2", isOwn ? "flex-row-reverse" : "flex-row")}>
-          <UserAvatar user={c.user ?? undefined} className={cn(isReply ? "h-5 w-5" : "h-7 w-7", "mb-4 shrink-0")} />
+        <div
+          className={cn(
+            "flex items-end gap-2",
+            isOwn ? "flex-row-reverse" : "flex-row",
+          )}
+        >
+          <UserAvatar
+            user={c.user ?? undefined}
+            className={cn(isReply ? "h-5 w-5" : "h-7 w-7", "mb-4 shrink-0")}
+          />
 
-          <div className={cn("flex max-w-[78%] min-w-0 flex-col gap-1", isOwn ? "items-end" : "items-start")}>
+          <div
+            className={cn(
+              "flex max-w-[78%] min-w-0 flex-col gap-1",
+              isOwn ? "items-end" : "items-start",
+            )}
+          >
             <div className="flex items-center gap-1.5 px-0.5 text-[11px] text-faint-foreground">
-              {!isOwn && <span className="font-medium text-foreground">{c.user?.name ?? "Someone"}</span>}
+              {!isOwn && (
+                <span className="font-medium text-foreground">
+                  {c.user?.name ?? "Someone"}
+                </span>
+              )}
               <span>
                 {isPending ? "Sending..." : formatTime(c.createdAt)}
                 {!isPending && c.updatedAt !== c.createdAt ? " · edited" : ""}
@@ -328,23 +467,46 @@ export function IssueDiscussion({
 
             {isEditing ? (
               <div className="flex w-full flex-col gap-1.5 rounded-lg border border-border bg-background p-2">
-                <Textarea value={editText} onChange={(e) => setEditText(e.target.value)} className="min-h-14 text-sm" autoFocus />
+                <Textarea
+                  value={editText}
+                  onChange={(e) => setEditText(e.target.value)}
+                  className="min-h-14 text-sm"
+                  autoFocus
+                />
                 <div className="flex items-center gap-1.5 self-end">
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setEditingId(null)}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setEditingId(null)}
+                  >
                     Cancel
                   </Button>
-                  <Button type="button" size="sm" variant="primary" onClick={() => submitEdit(c.id)} disabled={!editText.trim() || saving}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    onClick={() => submitEdit(c.id)}
+                    disabled={!editText.trim() || saving}
+                  >
                     {saving ? "Saving..." : "Save"}
                   </Button>
                 </div>
               </div>
             ) : (
-              <div className={cn("flex flex-col gap-1.5", isOwn ? "items-end" : "items-start")}>
+              <div
+                className={cn(
+                  "flex flex-col gap-1.5",
+                  isOwn ? "items-end" : "items-start",
+                )}
+              >
                 {c.body && (
                   <div
                     className={cn(
                       "whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm",
-                      isOwn ? "rounded-br-sm bg-primary text-primary-foreground" : "rounded-bl-sm bg-muted text-foreground",
+                      isOwn
+                        ? "rounded-br-sm bg-primary text-primary-foreground"
+                        : "rounded-bl-sm bg-muted text-foreground",
                       isPending && "opacity-60",
                     )}
                   >
@@ -352,7 +514,12 @@ export function IssueDiscussion({
                   </div>
                 )}
                 {c.attachments.length > 0 && (
-                  <div className={cn("flex flex-col gap-1.5", isPending && "opacity-60")}>
+                  <div
+                    className={cn(
+                      "flex flex-col gap-1.5",
+                      isPending && "opacity-60",
+                    )}
+                  >
                     {c.attachments.map((a) => (
                       <AttachmentView key={a.id} attachment={a} />
                     ))}
@@ -362,17 +529,34 @@ export function IssueDiscussion({
             )}
 
             {!isEditing && !isPending && (
-              <div className={cn("flex items-center gap-2.5 px-0.5 text-[11px] text-faint-foreground", isOwn && "flex-row-reverse")}>
-                <button type="button" onClick={() => startReply(c.id)} className="font-medium hover:text-foreground">
+              <div
+                className={cn(
+                  "flex items-center gap-2.5 px-0.5 text-[11px] text-faint-foreground",
+                  isOwn && "flex-row-reverse",
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => startReply(c.id)}
+                  className="font-medium hover:text-foreground"
+                >
                   Reply
                 </button>
                 {isOwn && (
-                  <button type="button" onClick={() => startEdit(c)} className="flex items-center gap-1 hover:text-foreground">
+                  <button
+                    type="button"
+                    onClick={() => startEdit(c)}
+                    className="flex items-center gap-1 hover:text-foreground"
+                  >
                     <Pencil className="h-3 w-3" /> Edit
                   </button>
                 )}
                 {isOwn && (
-                  <button type="button" onClick={() => remove(c.id)} className="flex items-center gap-1 hover:text-red-400">
+                  <button
+                    type="button"
+                    onClick={() => remove(c.id)}
+                    className="flex items-center gap-1 hover:text-red-400"
+                  >
                     <Trash2 className="h-3 w-3" /> Delete
                   </button>
                 )}
@@ -388,7 +572,14 @@ export function IssueDiscussion({
                   className="min-h-14 text-sm"
                   autoFocus
                 />
-                <AttachmentStaging pending={replyAttachments} onRemove={(id) => setReplyAttachments((prev) => prev.filter((p) => p.localId !== id))} />
+                <AttachmentStaging
+                  pending={replyAttachments}
+                  onRemove={(id) =>
+                    setReplyAttachments((prev) =>
+                      prev.filter((p) => p.localId !== id),
+                    )
+                  }
+                />
                 <div className="flex items-center justify-between gap-1.5">
                   <button
                     type="button"
@@ -406,12 +597,18 @@ export function IssueDiscussion({
                     className="hidden"
                     onChange={(e) => {
                       const files = Array.from(e.target.files ?? []);
-                      if (files.length) uploadFiles(files, issueId, setReplyAttachments);
+                      if (files.length)
+                        uploadFiles(files, issueId, setReplyAttachments);
                       e.target.value = "";
                     }}
                   />
                   <div className="flex items-center gap-1.5">
-                    <Button type="button" size="sm" variant="ghost" onClick={() => setReplyingId(null)}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setReplyingId(null)}
+                    >
                       Cancel
                     </Button>
                     <Button
@@ -419,7 +616,12 @@ export function IssueDiscussion({
                       size="sm"
                       variant="primary"
                       onClick={() => submitReply(c.id)}
-                      disabled={(!replyText.trim() && readyAttachments(replyAttachments).length === 0) || replying || replyAttachments.some((p) => p.uploading)}
+                      disabled={
+                        (!replyText.trim() &&
+                          readyAttachments(replyAttachments).length === 0) ||
+                        replying ||
+                        replyAttachments.some((p) => p.uploading)
+                      }
                     >
                       {replying ? "Posting..." : "Reply"}
                     </Button>
@@ -442,9 +644,13 @@ export function IssueDiscussion({
   return (
     <div className="flex flex-col gap-4">
       {topLevel.length > 0 ? (
-        <div className="flex flex-col gap-4">{topLevel.map((c) => renderMessage(c, false))}</div>
+        <div className="flex flex-col gap-4">
+          {topLevel.map((c) => renderMessage(c, false))}
+        </div>
       ) : (
-        <p className="py-6 text-center text-sm text-faint-foreground">No comments yet. Start the discussion below.</p>
+        <p className="py-6 text-center text-sm text-faint-foreground">
+          No comments yet. Start the discussion below.
+        </p>
       )}
 
       <div className="flex flex-col gap-2 border-t border-border pt-3">
@@ -454,7 +660,14 @@ export function IssueDiscussion({
           placeholder="Write a comment..."
           className="min-h-16 text-sm"
         />
-        <AttachmentStaging pending={commentAttachments} onRemove={(id) => setCommentAttachments((prev) => prev.filter((p) => p.localId !== id))} />
+        <AttachmentStaging
+          pending={commentAttachments}
+          onRemove={(id) =>
+            setCommentAttachments((prev) =>
+              prev.filter((p) => p.localId !== id),
+            )
+          }
+        />
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -472,7 +685,8 @@ export function IssueDiscussion({
             className="hidden"
             onChange={(e) => {
               const files = Array.from(e.target.files ?? []);
-              if (files.length) uploadFiles(files, issueId, setCommentAttachments);
+              if (files.length)
+                uploadFiles(files, issueId, setCommentAttachments);
               e.target.value = "";
             }}
           />
@@ -481,7 +695,12 @@ export function IssueDiscussion({
             variant="primary"
             size="sm"
             onClick={submitTop}
-            disabled={(!commentText.trim() && readyAttachments(commentAttachments).length === 0) || posting || commentAttachments.some((p) => p.uploading)}
+            disabled={
+              (!commentText.trim() &&
+                readyAttachments(commentAttachments).length === 0) ||
+              posting ||
+              commentAttachments.some((p) => p.uploading)
+            }
           >
             {posting ? "Posting..." : "Comment"}
           </Button>

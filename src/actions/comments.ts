@@ -9,6 +9,7 @@ import { getCurrentUser, canAccessProject } from "@/lib/auth";
 import { isAllowedAttachment, MAX_ATTACHMENT_SIZE } from "@/lib/attachments";
 import { dispatchNotification, singleRecipient, appUrl } from "@/lib/notify";
 import { commentReplyMessage } from "@/lib/notify/templates";
+import { deleteUpload } from "@/lib/private-uploads";
 
 const commentUserSelect = {
   select: { id: true, name: true, avatarUrl: true },
@@ -218,13 +219,26 @@ export async function deleteComment(commentId: string) {
 
   const existing = await prisma.issueComment.findUnique({
     where: { id: commentId },
+    include: {
+      attachments: {
+        select: {
+          url: true,
+        },
+      },
+    },
   });
+
   if (!existing) throw new Error("Comment not found");
-  if (existing.userId !== user.id)
+
+  if (existing.userId !== user.id) {
     throw new Error("You can only delete your own comments");
+  }
 
   await prisma.$transaction(async (tx) => {
-    await tx.issueComment.delete({ where: { id: commentId } });
+    await tx.issueComment.delete({
+      where: { id: commentId },
+    });
+
     await tx.issueActivity.create({
       data: {
         issueId: existing.issueId,
@@ -235,6 +249,10 @@ export async function deleteComment(commentId: string) {
       },
     });
   });
+
+  await Promise.all(
+    existing.attachments.map((attachment) => deleteUpload(attachment.url)),
+  );
 
   revalidatePath("/", "layout");
 }
