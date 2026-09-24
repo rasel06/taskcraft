@@ -2,12 +2,24 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { MessageCircle, ChevronDown, ChevronRight, ChevronLeft } from "lucide-react";
-import { PriorityBadge, PriorityIcon, priorityStyle } from "@/components/shared/priority-icon";
+import {
+  MessageCircle,
+  ChevronDown,
+  ChevronRight,
+  ChevronLeft,
+} from "lucide-react";
+import {
+  PriorityBadge,
+  PriorityIcon,
+  priorityStyle,
+} from "@/components/shared/priority-icon";
 import { AssigneeAvatars } from "@/components/shared/assignee-avatars";
 import { cn, formatDate } from "@/lib/utils";
 import { isImageAttachment } from "@/lib/attachments";
-import { AttachmentPreviewDialog } from "@/components/issue/issue-attachments";
+import {
+  AttachmentPreviewDialog,
+  issueAttachmentUrl,
+} from "@/components/issue/issue-attachments";
 import { IssueTimelineButton } from "@/components/issue/issue-timeline";
 import type { IssueView } from "@/lib/issue-view";
 
@@ -33,7 +45,8 @@ export function IssueCard({
   const images = issue.attachments
     .map((a, index) => ({ ...a, index }))
     .filter((a) => isImageAttachment(a.fileType));
-  const open = () => router.push(`/projects/${issue.projectId}?issue=${issue.id}`);
+  const open = () =>
+    router.push(`/projects/${issue.projectId}?issue=${issue.id}`);
   const cardClass = cn(
     "flex cursor-grab rounded-md border border-l-[5px] border-border shadow-sm hover:border-input active:cursor-grabbing",
     priorityStyle(issue.priority).accent,
@@ -51,7 +64,11 @@ export function IssueCard({
       }}
       className="-ml-1 flex h-5 w-5 shrink-0 items-center justify-center rounded text-faint-foreground hover:bg-muted hover:text-foreground"
     >
-      {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+      {collapsed ? (
+        <ChevronRight className="h-3.5 w-3.5" />
+      ) : (
+        <ChevronDown className="h-3.5 w-3.5" />
+      )}
     </button>
   );
 
@@ -65,8 +82,12 @@ export function IssueCard({
         className={cn(cardClass, "items-center gap-1.5 px-2 py-1.5")}
       >
         {collapseButton}
-        <span className="shrink-0 text-[11px] font-medium text-muted-foreground">{issue.id}</span>
-        <span className="min-w-0 flex-1 truncate text-xs text-foreground">{issue.title}</span>
+        <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
+          {issue.id}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-xs text-foreground">
+          {issue.title}
+        </span>
         <PriorityIcon priority={issue.priority} className="h-3.5 w-3.5" />
         <AssigneeAvatars users={issue.assignees} className="h-4 w-4" max={2} />
       </div>
@@ -84,15 +105,29 @@ export function IssueCard({
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-1">
             {collapseButton}
-            <span className="text-xs font-medium text-muted-foreground">{issue.id}</span>
+            <span className="text-xs font-medium text-muted-foreground">
+              {issue.id}
+            </span>
           </span>
           <PriorityBadge priority={issue.priority} />
         </div>
-        {images.length > 0 && <CoverSlideshow images={images} onOpen={setPreviewIndex} />}
+        {images.length > 0 && (
+          <CoverSlideshow
+            issueId={issue.id}
+            images={images}
+            onOpen={setPreviewIndex}
+          />
+        )}
         <p className="line-clamp-2 text-sm text-foreground">{issue.title}</p>
-        {showProject && <span className="text-xs text-faint-foreground">{issue.projectName}</span>}
+        {showProject && (
+          <span className="text-xs text-faint-foreground">
+            {issue.projectName}
+          </span>
+        )}
         <div className="flex items-center justify-between pt-1">
-          <span className="text-xs text-faint-foreground">{formatDate(issue.createdAt)}</span>
+          <span className="text-xs text-faint-foreground">
+            {formatDate(issue.createdAt)}
+          </span>
           <div className="flex items-center gap-2">
             <div className="flex items-center divide-x divide-border rounded-md border border-border/70 bg-muted/20">
               <button
@@ -100,14 +135,21 @@ export function IssueCard({
                 title="Open discussion"
                 onClick={(e) => {
                   e.stopPropagation();
-                  router.push(`/projects/${issue.projectId}?issue=${issue.id}&view=discussion`);
+                  router.push(
+                    `/projects/${issue.projectId}?issue=${issue.id}&view=discussion`,
+                  );
                 }}
                 className="relative flex items-center gap-1 rounded-l-md px-1.5 py-1 text-faint-foreground hover:bg-muted hover:text-foreground"
               >
                 <MessageCircle className="h-3.5 w-3.5" />
-                <span className="text-[10px] tabular-nums">{issue.commentCount}</span>
+                <span className="text-[10px] tabular-nums">
+                  {issue.commentCount}
+                </span>
                 {issue.hasNewDiscussion && (
-                  <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-primary" title="New discussion" />
+                  <span
+                    className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-primary"
+                    title="New discussion"
+                  />
                 )}
               </button>
               <IssueTimelineButton
@@ -121,7 +163,12 @@ export function IssueCard({
         </div>
       </div>
       {issue.attachments.length > 0 && (
-        <AttachmentPreviewDialog attachments={issue.attachments} index={previewIndex} onIndexChange={setPreviewIndex} />
+        <AttachmentPreviewDialog
+          issueId={issue.id}
+          attachments={issue.attachments}
+          index={previewIndex}
+          onIndexChange={setPreviewIndex}
+        />
       )}
     </>
   );
@@ -130,9 +177,11 @@ export function IssueCard({
 // Card cover: a single image, or a slideshow (arrows, dots, counter) when the
 // issue has several images. Clicking the image opens the full preview dialog.
 function CoverSlideshow({
+  issueId,
   images,
   onOpen,
 }: {
+  issueId: string;
   images: { url: string; fileName: string; index: number }[];
   onOpen: (attachmentIndex: number) => void;
 }) {
@@ -165,7 +214,13 @@ function CoverSlideshow({
             className="block w-full shrink-0 cursor-zoom-in"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={img.url} alt={img.fileName} loading="lazy" draggable={false} className="h-28 w-full object-cover" />
+            <img
+              src={issueAttachmentUrl(issueId, img)}
+              alt={img.fileName}
+              loading="lazy"
+              draggable={false}
+              className="h-28 w-full object-cover"
+            />
           </button>
         ))}
       </div>

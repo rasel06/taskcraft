@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, canAccessProject } from "@/lib/auth";
-import { parseIssueAttachments } from "@/lib/attachments";
 import { readUpload } from "@/lib/private-uploads";
 
 export async function GET(
@@ -10,49 +9,52 @@ export async function GET(
     params,
   }: {
     params: Promise<{
-      issueId: string;
-      filename: string;
+      attachmentId: string;
     }>;
   },
 ) {
   const user = await getCurrentUser();
 
   if (!user) {
-    return new NextResponse("Unauthorized", { status: 401 });
+    return new NextResponse("Unauthorized", {
+      status: 401,
+    });
   }
 
-  const { issueId, filename } = await params;
+  const { attachmentId } = await params;
 
-  const issue = await prisma.issue.findUnique({
-    where: { id: issueId },
-    select: {
-      projectId: true,
-      attachments: true,
+  const attachment = await prisma.issueCommentAttachment.findUnique({
+    where: {
+      id: attachmentId,
+    },
+    include: {
+      comment: {
+        select: {
+          issue: {
+            select: {
+              projectId: true,
+            },
+          },
+        },
+      },
     },
   });
 
-  if (!issue) {
-    return new NextResponse("Not Found", { status: 404 });
+  if (!attachment) {
+    return new NextResponse("Not Found", {
+      status: 404,
+    });
   }
 
-  const allowed = await canAccessProject(issue.projectId, user);
+  const allowed = await canAccessProject(
+    attachment.comment.issue.projectId,
+    user,
+  );
 
   if (!allowed) {
-    return new NextResponse("Forbidden", { status: 403 });
-  }
-
-  const attachments = parseIssueAttachments(issue.attachments);
-
-  const attachment = attachments.find((item) => {
-    const storedPath = item.url;
-
-    return (
-      storedPath.startsWith("issues/") && storedPath === `issues/${filename}`
-    );
-  });
-
-  if (!attachment) {
-    return new NextResponse("Not Found", { status: 404 });
+    return new NextResponse("Forbidden", {
+      status: 403,
+    });
   }
 
   try {
@@ -62,15 +64,18 @@ export async function GET(
       status: 200,
       headers: {
         "Content-Type": attachment.fileType || "application/octet-stream",
+
         "Content-Length": String(file.length),
+
         "Content-Disposition": `inline; filename="${encodeURIComponent(
           attachment.fileName,
         )}"`,
+
         "Cache-Control": "private, no-store",
       },
     });
   } catch (error) {
-    console.error("Failed to read issue attachment:", error);
+    console.error("Failed to read comment attachment:", error);
 
     return new NextResponse("File not found", {
       status: 404,

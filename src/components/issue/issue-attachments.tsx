@@ -29,7 +29,7 @@ import {
 import { uploadIssueAttachment } from "@/actions/issues";
 import { cn } from "@/lib/utils";
 
-function issueAttachmentUrl(
+export function issueAttachmentUrl(
   issueId: string,
   attachment: IssueAttachment,
 ): string {
@@ -287,7 +287,7 @@ export function AttachmentGrid({
   onPreviewSaved,
   disabled,
 }: {
-  issueId: string;
+  issueId?: string;
   saved?: IssueAttachment[];
   removedUrls?: Set<string>;
   staged?: StagedFile[];
