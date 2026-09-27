@@ -182,7 +182,9 @@ function CoverSlideshow({
   onOpen,
 }: {
   issueId: string;
-  images: { url: string; fileName: string; index: number }[];
+  images: (IssueView["attachments"][number] & {
+    index: number;
+  })[];
   onOpen: (attachmentIndex: number) => void;
 }) {
   const [slide, setSlide] = React.useState(0);
