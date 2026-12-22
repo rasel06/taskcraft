@@ -43,7 +43,7 @@ export default async function ProjectsPage() {
           <p className="text-sm">No published projects yet</p>
         </div>
       ) : (
-        <ProjectList projects={projects} statuses={statuses} />
+        <ProjectList projects={projects} statuses={statuses} canDelete={canCreate} />
       )}
     </div>
   );

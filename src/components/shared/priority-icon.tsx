@@ -41,7 +41,7 @@ export function priorityStyle(priority: string) {
 }
 
 export function PriorityIcon({ priority, className }: { priority: string; className?: string }) {
-  const cls = cn("h-4 w-4 shrink-0", priorityStyle(priority).icon, className);
+  const cls = cn("h-5 w-5 shrink-0", priorityStyle(priority).icon, className);
   switch (priority) {
     case "Urgent":
       return <AlertTriangle className={cls} strokeWidth={2.5} />;

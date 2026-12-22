@@ -128,6 +128,7 @@ export async function getVisibleProjects(user: AuthUser, teamId?: string) {
     include: {
       team: { select: { id: true, name: true, identifier: true, color: true, icon: true } },
       lead: { select: { id: true, name: true, avatarUrl: true } },
+      members: { select: { userId: true } },
       _count: { select: { issues: true, members: true } },
     },
   });
@@ -139,6 +140,9 @@ export async function getProjectsOverview(
   teamId?: string,
 ): Promise<ProjectOverview[]> {
   const projects = await getVisibleProjects(user, teamId);
+  // Workspace admins (manage_teams) can manage any project; everyone else only
+  // the projects they actually belong to — mirrors canManageProject().
+  const isAdmin = can(user, "manage_teams");
   return projects.map((p) => ({
     id: p.id,
     name: p.name,
@@ -151,6 +155,7 @@ export async function getProjectsOverview(
     targetDate: p.targetDate?.toISOString() ?? null,
     issueCount: p._count.issues,
     memberCount: p._count.members,
+    canManage: isAdmin || (!!user && p.members.some((m) => m.userId === user.id)),
     team: p.team,
     lead: p.lead,
   }));

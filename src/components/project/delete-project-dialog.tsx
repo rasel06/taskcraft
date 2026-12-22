@@ -24,10 +24,14 @@ export function DeleteProjectDialog({
   projectId,
   projectName,
   issueCount,
+  trigger,
 }: {
   projectId: string;
   projectName: string;
   issueCount: number;
+  // Custom trigger (e.g. a compact icon button in a list row). Falls back to
+  // the full "Delete project" button when omitted.
+  trigger?: React.ReactNode;
 }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
@@ -59,9 +63,11 @@ export function DeleteProjectDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="destructive" size="sm" className="w-fit">
-          <Trash2 className="h-3.5 w-3.5" /> Delete project
-        </Button>
+        {trigger ?? (
+          <Button variant="destructive" size="sm" className="w-fit">
+            <Trash2 className="h-3.5 w-3.5" /> Delete project
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
