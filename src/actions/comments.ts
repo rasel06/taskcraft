@@ -75,7 +75,7 @@ export async function uploadCommentAttachment(
     fileName: file.name,
     fileType: file.type || "application/octet-stream",
     fileSize: file.size,
-    url: `/comments/${storedName}`,
+    url: `comments/${storedName}`,
   };
 }
 
