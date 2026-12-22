@@ -4,9 +4,9 @@ import * as React from "react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { Field, FormError } from "@/components/ui/form";
 import { updateProject } from "@/actions/projects";
 import type { UserLite } from "@/lib/types";
 
@@ -23,36 +23,52 @@ export function ProjectSettingsForm({
   const [description, setDescription] = React.useState(project.description ?? "");
   const [leadId, setLeadId] = React.useState(project.leadId);
   const [pending, setPending] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
-  async function save() {
+  const nameError = !name.trim() ? "Project name is required" : null;
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (pending || !canManage || nameError) return;
+    setError(null);
     setPending(true);
     try {
       await updateProject(project.id, { name, description: description || null, leadId });
       toast.success("Project settings saved");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save");
+      setError(err instanceof Error ? err.message : "Failed to save");
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <div className="flex max-w-md flex-col gap-4">
+    <form onSubmit={save} className="flex max-w-md flex-col gap-4">
       {!canManage && (
         <p className="text-xs text-faint-foreground">You don&apos;t have permission to edit project settings.</p>
       )}
-      <div className="space-y-1.5">
-        <Label>Project name</Label>
-        <Input value={name} onChange={(e) => setName(e.target.value)} disabled={!canManage} />
-      </div>
-      <div className="space-y-1.5">
-        <Label>Description</Label>
-        <Textarea value={description} onChange={(e) => setDescription(e.target.value)} disabled={!canManage} />
-      </div>
-      <div className="space-y-1.5">
-        <Label>Project lead</Label>
+      <FormError message={error} />
+      <Field label="Project name" htmlFor="project-name" required error={canManage ? nameError : null}>
+        <Input
+          id="project-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          aria-invalid={!!nameError || undefined}
+          disabled={!canManage}
+        />
+      </Field>
+      <Field label="Description" htmlFor="project-description">
+        <Textarea
+          id="project-description"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="What is this project about?"
+          disabled={!canManage}
+        />
+      </Field>
+      <Field label="Project lead" htmlFor="project-lead">
         <Select value={leadId} onValueChange={setLeadId} disabled={!canManage}>
-          <SelectTrigger>
+          <SelectTrigger id="project-lead">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -63,10 +79,10 @@ export function ProjectSettingsForm({
             ))}
           </SelectContent>
         </Select>
-      </div>
-      <Button variant="primary" className="w-fit" onClick={save} disabled={pending || !canManage}>
+      </Field>
+      <Button type="submit" variant="primary" className="w-fit" disabled={pending || !canManage || !!nameError}>
         {pending ? "Saving..." : "Save changes"}
       </Button>
-    </div>
+    </form>
   );
 }

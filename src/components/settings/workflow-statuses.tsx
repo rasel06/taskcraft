@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { FormError, RequiredMark } from "@/components/ui/form";
 import { ProjectStatusIcon } from "@/components/shared/project-status-icon";
 import { createStatus, updateStatus, deleteStatus, reorderStatuses, setDefaultStatus } from "@/actions/statuses";
 import {
@@ -321,6 +322,7 @@ export function StatusFormDialog({
   const [category, setCategory] = React.useState<ProjectStatusCategory>(status?.category ?? "planned");
   const [color, setColor] = React.useState(status?.color ?? PROJECT_STATUS_COLORS[2]);
   const [pending, setPending] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
   function setOpen(next: boolean) {
     if (openProp === undefined) setOpenState(next);
@@ -329,6 +331,7 @@ export function StatusFormDialog({
       setName(status?.name ?? "");
       setCategory(status?.category ?? "planned");
       setColor(status?.color ?? PROJECT_STATUS_COLORS[2]);
+      setError(null);
     }
   }
 
@@ -346,6 +349,8 @@ export function StatusFormDialog({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (pending) return;
+    setError(null);
     setPending(true);
     try {
       if (save) {
@@ -361,7 +366,7 @@ export function StatusFormDialog({
       setOpen(false);
       router.refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save status");
+      setError(err instanceof Error ? err.message : "Failed to save status");
     } finally {
       setPending(false);
     }
@@ -391,8 +396,12 @@ export function StatusFormDialog({
             )}
           </DialogHeader>
           <div className="flex flex-col gap-4 px-5 py-4">
+            <FormError message={error} />
             <div className="space-y-1.5">
-              <Label htmlFor={`status-name-${status?.id ?? "new"}`}>Name</Label>
+              <Label htmlFor={`status-name-${status?.id ?? "new"}`}>
+                Name
+                <RequiredMark />
+              </Label>
               <Input
                 id={`status-name-${status?.id ?? "new"}`}
                 autoFocus

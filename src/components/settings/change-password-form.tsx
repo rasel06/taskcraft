@@ -4,8 +4,8 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Field, FormError } from "@/components/ui/form";
 import { changeOwnPassword } from "@/actions/users";
 
 export function ChangePasswordForm() {
@@ -14,60 +14,66 @@ export function ChangePasswordForm() {
   const [newPassword, setNewPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
   const [pending, setPending] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  const lengthError = newPassword && newPassword.length < 8 ? "At least 8 characters" : null;
+  const matchError = confirmPassword && confirmPassword !== newPassword ? "Passwords don't match" : null;
+  const canSubmit = !!currentPassword && newPassword.length >= 8 && confirmPassword === newPassword;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (newPassword !== confirmPassword) {
-      toast.error("New passwords don't match");
-      return;
-    }
+    if (pending || !canSubmit) return;
+    setError(null);
     setPending(true);
     try {
       await changeOwnPassword({ currentPassword, newPassword });
       toast.success("Password changed - please sign in again");
       router.push("/login");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to change password");
+      setError(err instanceof Error ? err.message : "Failed to change password");
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <form onSubmit={submit} className="flex max-w-sm flex-col gap-3">
-      <div className="space-y-1.5">
-        <Label>Current password</Label>
+    <form onSubmit={submit} className="flex max-w-sm flex-col gap-4">
+      <FormError message={error} />
+      <Field label="Current password" htmlFor="current-password" required>
         <Input
+          id="current-password"
           type="password"
           value={currentPassword}
           onChange={(e) => setCurrentPassword(e.target.value)}
           autoComplete="current-password"
           required
         />
-      </div>
-      <div className="space-y-1.5">
-        <Label>New password</Label>
+      </Field>
+      <Field label="New password" htmlFor="new-password" required error={lengthError} hint="At least 8 characters.">
         <Input
+          id="new-password"
           type="password"
           value={newPassword}
           onChange={(e) => setNewPassword(e.target.value)}
           autoComplete="new-password"
           minLength={8}
+          aria-invalid={!!lengthError || undefined}
           required
         />
-      </div>
-      <div className="space-y-1.5">
-        <Label>Confirm new password</Label>
+      </Field>
+      <Field label="Confirm new password" htmlFor="confirm-password" required error={matchError}>
         <Input
+          id="confirm-password"
           type="password"
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
           autoComplete="new-password"
           minLength={8}
+          aria-invalid={!!matchError || undefined}
           required
         />
-      </div>
-      <Button type="submit" variant="primary" className="w-fit" disabled={pending}>
+      </Field>
+      <Button type="submit" variant="primary" className="w-fit" disabled={pending || !canSubmit}>
         {pending ? "Changing..." : "Change password"}
       </Button>
     </form>

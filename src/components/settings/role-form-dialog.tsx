@@ -14,8 +14,8 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Field, FormSection, FormError } from "@/components/ui/form";
 import { createRole, updateRole } from "@/actions/roles";
 import { PERMISSIONS, type PermissionKey } from "@/lib/permissions";
 
@@ -34,10 +34,12 @@ export function RoleFormDialog({ role }: { role?: RoleLite }) {
     role ? (role.permissions.split(",").filter(Boolean) as PermissionKey[]) : [],
   );
   const [pending, setPending] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
   function reset() {
     setName(role?.name ?? "");
     setPermissions(role ? (role.permissions.split(",").filter(Boolean) as PermissionKey[]) : []);
+    setError(null);
   }
 
   function toggle(key: PermissionKey) {
@@ -46,6 +48,8 @@ export function RoleFormDialog({ role }: { role?: RoleLite }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (pending) return;
+    setError(null);
     setPending(true);
     try {
       if (isEdit) {
@@ -58,7 +62,7 @@ export function RoleFormDialog({ role }: { role?: RoleLite }) {
       setOpen(false);
       router.refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save role");
+      setError(err instanceof Error ? err.message : "Failed to save role");
     } finally {
       setPending(false);
     }
@@ -83,35 +87,38 @@ export function RoleFormDialog({ role }: { role?: RoleLite }) {
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent>
-        <form onSubmit={submit}>
-          <DialogHeader>
+      <DialogContent size="lg" className="flex max-h-[90vh] w-[calc(100%-1.5rem)] flex-col overflow-hidden">
+        <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+          <DialogHeader className="shrink-0">
             <DialogTitle>{isEdit ? "Edit role" : "New role"}</DialogTitle>
           </DialogHeader>
-          <div className="flex flex-col gap-4 px-5 py-4">
-            <div className="space-y-1.5">
-              <Label>Role name</Label>
-              <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Manager" required />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Permissions</Label>
-              <div className="flex flex-col gap-2">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+            <FormError message={error} />
+            <Field label="Role name" htmlFor="role-name" required>
+              <Input id="role-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Manager" required />
+            </Field>
+            <FormSection
+              title="Permissions"
+              description={`${permissions.length} of ${PERMISSIONS.length} selected`}
+            >
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {PERMISSIONS.map((p) => (
-                  <div
+                  <label
                     key={p.key}
-                    className="flex items-center justify-between rounded-md border border-border px-3 py-2.5"
+                    htmlFor={`perm-${p.key}`}
+                    className="flex cursor-pointer items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5 hover:bg-muted/40"
                   >
                     <div>
                       <div className="text-sm text-foreground">{p.label}</div>
                       <div className="text-xs text-muted-foreground">{p.description}</div>
                     </div>
-                    <Switch checked={permissions.includes(p.key)} onCheckedChange={() => toggle(p.key)} />
-                  </div>
+                    <Switch id={`perm-${p.key}`} checked={permissions.includes(p.key)} onCheckedChange={() => toggle(p.key)} />
+                  </label>
                 ))}
               </div>
-            </div>
+            </FormSection>
           </div>
-          <DialogFooter className="justify-end">
+          <DialogFooter className="shrink-0 justify-end">
             <Button type="submit" variant="primary" disabled={pending}>
               {pending ? "Saving..." : isEdit ? "Save changes" : "Create role"}
             </Button>

@@ -6,6 +6,7 @@ import { Mail, Lock, Eye, EyeOff, AlertCircle, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { RequiredMark } from "@/components/ui/form";
 import { LOGIN_ERRORS } from "@/lib/login-errors";
 
 // Submits to /api/auth/login with fetch so failures show inline. The plain
@@ -67,7 +68,10 @@ export function LoginForm({ initialError }: { initialError?: string | null }) {
       )}
 
       <div className="space-y-1.5">
-        <Label htmlFor="email">Email</Label>
+        <Label htmlFor="email">
+          Email
+          <RequiredMark />
+        </Label>
 
         <div className="relative">
           <Mail
@@ -104,7 +108,10 @@ export function LoginForm({ initialError }: { initialError?: string | null }) {
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="password">Password</Label>
+        <Label htmlFor="password">
+          Password
+          <RequiredMark />
+        </Label>
 
         <div className="relative">
           <Lock

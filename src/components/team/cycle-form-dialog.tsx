@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
+import { Field, FormError, RequiredMark } from "@/components/ui/form";
 import { createCycle, updateCycle } from "@/actions/cycles";
 import type { CycleOverview } from "@/lib/types";
 
@@ -25,14 +26,19 @@ function DateField({
   label,
   date,
   onChange,
+  required,
 }: {
   label: string;
   date: Date | undefined;
   onChange: (d: Date | undefined) => void;
+  required?: boolean;
 }) {
   return (
     <div className="space-y-1.5">
-      <Label>{label}</Label>
+      <Label>
+        {label}
+        {required && <RequiredMark />}
+      </Label>
       <Popover>
         <PopoverTrigger asChild>
           <Button variant="outline" className="w-full justify-start font-normal">
@@ -68,19 +74,30 @@ export function CycleFormDialog({
     cycle ? new Date(cycle.targetDate) : undefined,
   );
   const [pending, setPending] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  const rangeError =
+    startDate && targetDate && targetDate <= startDate ? "Target date must be after the start date" : null;
 
   function reset() {
     setName(cycle?.name ?? "");
     setStartDate(cycle ? new Date(cycle.startDate) : undefined);
     setTargetDate(cycle ? new Date(cycle.targetDate) : undefined);
+    setError(null);
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (pending) return;
     if (!startDate || !targetDate) {
-      toast.error("Start and target dates are required");
+      setError("Start and target dates are required");
       return;
     }
+    if (targetDate <= startDate) {
+      setError("Target date must be after the start date");
+      return;
+    }
+    setError(null);
     setPending(true);
     try {
       if (isEdit) {
@@ -102,7 +119,7 @@ export function CycleFormDialog({
       setOpen(false);
       router.refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save cycle");
+      setError(err instanceof Error ? err.message : "Failed to save cycle");
     } finally {
       setPending(false);
     }
@@ -123,22 +140,24 @@ export function CycleFormDialog({
             <DialogTitle>{isEdit ? "Edit cycle" : "New cycle"}</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-4 px-5 py-4">
-            <div className="space-y-1.5">
-              <Label>Name (optional)</Label>
+            <FormError message={error} />
+            <Field label="Name" htmlFor="cycle-name" hint="Optional — cycles are also numbered automatically.">
               <Input
+                id="cycle-name"
                 autoFocus
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Cycle name"
               />
-            </div>
+            </Field>
             <div className="grid grid-cols-2 gap-3">
-              <DateField label="Start date" date={startDate} onChange={setStartDate} />
-              <DateField label="Target date" date={targetDate} onChange={setTargetDate} />
+              <DateField label="Start date" date={startDate} onChange={setStartDate} required />
+              <DateField label="Target date" date={targetDate} onChange={setTargetDate} required />
             </div>
+            {rangeError && <p className="text-[11px] text-red-600 dark:text-red-400">{rangeError}</p>}
           </div>
           <DialogFooter className="justify-end">
-            <Button type="submit" variant="primary" disabled={pending}>
+            <Button type="submit" variant="primary" disabled={pending || !!rangeError}>
               {pending ? "Saving..." : isEdit ? "Save changes" : "Create cycle"}
             </Button>
           </DialogFooter>

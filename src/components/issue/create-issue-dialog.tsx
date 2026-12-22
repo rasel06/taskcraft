@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { FormError } from "@/components/ui/form";
 import { PriorityIcon } from "@/components/shared/priority-icon";
 import { StatusIcon } from "@/components/shared/status-icon";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -41,6 +42,7 @@ export function CreateIssueDialog({
   const [open, setOpen] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const [createMore, setCreateMore] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
@@ -63,6 +65,7 @@ export function CreateIssueDialog({
     setDescription("");
     setLabelInput("");
     clearFiles();
+    setError(null);
   }
 
   function resetAll() {
@@ -84,9 +87,14 @@ export function CreateIssueDialog({
     e.preventDefault();
     if (pending) return;
     if (!projectId) {
-      toast.error("Pick a project first");
+      setError("Pick a project first");
       return;
     }
+    if (!title.trim()) {
+      setError("Issue title is required");
+      return;
+    }
+    setError(null);
     setPending(true);
     try {
       // Files are only uploaded now, when the user presses "Create issue".
@@ -114,7 +122,7 @@ export function CreateIssueDialog({
         setOpen(false);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create issue");
+      setError(err instanceof Error ? err.message : "Failed to create issue");
     } finally {
       setUploading(false);
       setPending(false);
@@ -138,7 +146,8 @@ export function CreateIssueDialog({
             <DialogTitle>New issue</DialogTitle>
           </DialogHeader>
 
-          <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-5">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+            <FormError message={error} />
             <section className="flex flex-col gap-3">
               <Select
                 value={projectId}
@@ -163,7 +172,10 @@ export function CreateIssueDialog({
                 ref={titleRef}
                 autoFocus={!!defaultProjectId}
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  if (error) setError(null);
+                }}
                 placeholder="Issue title"
                 className="h-10 rounded-none border-0 border-b border-border bg-transparent px-0 text-base font-medium focus-visible:border-primary focus-visible:ring-0"
                 required
@@ -172,7 +184,7 @@ export function CreateIssueDialog({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Add a description..."
-                className="min-h-24 rounded-md border border-border bg-muted/10 px-3 py-2 text-sm focus-visible:ring-1 focus-visible:ring-ring"
+                className="min-h-20 rounded-md border border-border bg-muted/10 px-3 py-2 text-sm focus-visible:ring-1 focus-visible:ring-ring"
               />
             </section>
 

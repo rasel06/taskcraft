@@ -18,7 +18,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
+import { Field, FormSection, FormError } from "@/components/ui/form";
 import { createTeam } from "@/actions/teams";
+import { Check, ChevronDown } from "lucide-react";
 import { TIMEZONES, TEAM_ICONS, TEAM_COLORS } from "@/lib/constants";
 import { TEAM_ICON_MAP } from "@/components/shared/team-icon";
 import { cn } from "@/lib/utils";
@@ -47,11 +50,21 @@ export function CreateTeamDialog({
   const [leadId, setLeadId] = React.useState<string>(currentUserId);
   const [cloneFrom, setCloneFrom] = React.useState<string>("none");
   const [createMore, setCreateMore] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [iconOpen, setIconOpen] = React.useState(false);
+  const [colorOpen, setColorOpen] = React.useState(false);
   const nameRef = React.useRef<HTMLInputElement>(null);
+
+  const SelectedIcon = TEAM_ICON_MAP[icon];
+  const selectedColor = TEAM_COLORS.find((c) => c.key === color);
+
+  const identifierError =
+    identifier && !/^[A-Z0-9]{2,4}$/.test(identifier) ? "2–4 letters or numbers" : null;
 
   function resetFields() {
     setName("");
     setIdentifier("");
+    setError(null);
   }
 
   function reset() {
@@ -67,6 +80,7 @@ export function CreateTeamDialog({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (pending) return;
+    setError(null);
     setPending(true);
     try {
       const team = await createTeam({
@@ -90,7 +104,7 @@ export function CreateTeamDialog({
         router.push(`/teams/${team.id}/issues`);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create team");
+      setError(err instanceof Error ? err.message : "Failed to create team");
     } finally {
       setPending(false);
     }
@@ -99,141 +113,180 @@ export function CreateTeamDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent>
-        <form onSubmit={handleSubmit}>
-          <DialogHeader>
+      <DialogContent className="flex max-h-[90vh] w-[calc(100%-1.5rem)] flex-col overflow-hidden">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <DialogHeader className="shrink-0">
             <DialogTitle>Create team</DialogTitle>
             <DialogDescription>Teams group projects and control who can see them.</DialogDescription>
           </DialogHeader>
 
-          <div className="flex flex-col gap-4 px-5 py-4">
-            <div className="flex gap-3">
-              <div className="flex-1 space-y-1.5">
-                <Label htmlFor="team-name">Team name</Label>
-                <Input
-                  id="team-name"
-                  ref={nameRef}
-                  autoFocus
-                  value={name}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    if (!identifier || identifier === deriveIdentifier(name)) {
-                      setIdentifier(deriveIdentifier(e.target.value));
-                    }
-                  }}
-                  placeholder="Frontend"
-                  required
-                />
-              </div>
-              <div className="w-24 space-y-1.5">
-                <Label htmlFor="team-identifier">Identifier</Label>
-                <Input
-                  id="team-identifier"
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value.toUpperCase().slice(0, 4))}
-                  maxLength={4}
-                  placeholder="FRO"
-                  required
-                />
-              </div>
-            </div>
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+            <FormError message={error} />
 
-            <div className="space-y-1.5">
-              <Label>Icon</Label>
-              <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
-                {TEAM_ICONS.map((iconName) => {
-                  const Icon = TEAM_ICON_MAP[iconName];
-                  const selectedClass = TEAM_COLORS.find((c) => c.key === color)?.selected;
-                  return (
-                    <button
-                      key={iconName}
-                      type="button"
-                      onClick={() => setIcon(iconName)}
-                      title={iconName}
-                      className={cn(
-                        "flex h-8 w-8 items-center justify-center rounded-md border",
-                        icon === iconName
-                          ? selectedClass
-                          : "border-input text-muted-foreground hover:border-input hover:text-foreground",
-                      )}
-                    >
-                      <Icon className="h-4 w-4" />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>Color</Label>
-              <div className="flex flex-wrap gap-1.5">
-                {TEAM_COLORS.map((c) => (
-                  <button
-                    key={c.key}
-                    type="button"
-                    onClick={() => setColor(c.key)}
-                    title={c.label}
-                    className={cn(
-                      "flex h-6 w-6 items-center justify-center rounded-full ring-offset-2 ring-offset-background transition-shadow",
-                      c.swatch,
-                      color === c.key && "ring-2 ring-foreground",
-                    )}
+            <FormSection title="Details">
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <Field label="Team name" htmlFor="team-name" required className="flex-1">
+                  <Input
+                    id="team-name"
+                    ref={nameRef}
+                    autoFocus
+                    value={name}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      if (!identifier || identifier === deriveIdentifier(name)) {
+                        setIdentifier(deriveIdentifier(e.target.value));
+                      }
+                    }}
+                    placeholder="Frontend"
+                    required
                   />
-                ))}
+                </Field>
+                <Field label="Identifier" htmlFor="team-identifier" required error={identifierError} className="w-full sm:w-28">
+                  <Input
+                    id="team-identifier"
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value.toUpperCase().slice(0, 4))}
+                    maxLength={4}
+                    placeholder="FRO"
+                    aria-invalid={!!identifierError || undefined}
+                    required
+                  />
+                </Field>
               </div>
-            </div>
+              <p className="text-[11px] text-faint-foreground">
+                The identifier prefixes every issue in the team (e.g. {identifier || "FRO"}-123).
+              </p>
+            </FormSection>
 
-            <div className="space-y-1.5">
-              <Label>Team lead</Label>
-              <Select value={leadId} onValueChange={setLeadId}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {users.map((u) => (
-                    <SelectItem key={u.id} value={u.id}>
-                      {u.name}
-                      {u.id === currentUserId ? " (you)" : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>Timezone</Label>
-              <Select value={timezone} onValueChange={setTimezone}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TIMEZONES.map((tz) => (
-                    <SelectItem key={tz} value={tz}>
-                      {tz}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {teams.length > 0 && (
-              <div className="space-y-1.5">
-                <Label>Clone settings from</Label>
-                <Select value={cloneFrom} onValueChange={setCloneFrom}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Don&apos;t clone</SelectItem>
-                    {teams.map((t) => (
-                      <SelectItem key={t.id} value={t.id}>
-                        {t.name} ({t.identifier})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+            <FormSection title="Appearance">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="Icon">
+                  <Popover open={iconOpen} onOpenChange={setIconOpen}>
+                    <PopoverTrigger asChild>
+                      <Button type="button" variant="outline" className="w-full justify-between gap-2 font-normal">
+                        <span className="flex items-center gap-2">
+                          <SelectedIcon className="h-4 w-4" />
+                          <span className="truncate">{icon}</span>
+                        </span>
+                        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-2">
+                      <div className="flex max-h-48 flex-wrap gap-1.5 overflow-y-auto">
+                        {TEAM_ICONS.map((iconName) => {
+                          const Icon = TEAM_ICON_MAP[iconName];
+                          return (
+                            <button
+                              key={iconName}
+                              type="button"
+                              onClick={() => {
+                                setIcon(iconName);
+                                setIconOpen(false);
+                              }}
+                              title={iconName}
+                              className={cn(
+                                "flex h-8 w-8 items-center justify-center rounded-md border",
+                                icon === iconName
+                                  ? selectedColor?.selected
+                                  : "border-input text-muted-foreground hover:border-input hover:text-foreground",
+                              )}
+                            >
+                              <Icon className="h-4 w-4" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                </Field>
+                <Field label="Color">
+                  <Popover open={colorOpen} onOpenChange={setColorOpen}>
+                    <PopoverTrigger asChild>
+                      <Button type="button" variant="outline" className="w-full justify-between gap-2 font-normal">
+                        <span className="flex items-center gap-2">
+                          <span className={cn("h-4 w-4 rounded-full", selectedColor?.swatch)} />
+                          <span className="truncate">{selectedColor?.label ?? "Color"}</span>
+                        </span>
+                        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        {TEAM_COLORS.map((c) => (
+                          <button
+                            key={c.key}
+                            type="button"
+                            onClick={() => {
+                              setColor(c.key);
+                              setColorOpen(false);
+                            }}
+                            title={c.label}
+                            className={cn(
+                              "flex h-7 w-7 items-center justify-center rounded-full ring-offset-2 ring-offset-background transition-shadow",
+                              c.swatch,
+                              color === c.key && "ring-2 ring-foreground",
+                            )}
+                          >
+                            {color === c.key && <Check className="h-3.5 w-3.5 text-white" />}
+                          </button>
+                        ))}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                </Field>
               </div>
-            )}
+            </FormSection>
+
+            <FormSection title="Setup">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="Team lead" htmlFor="team-lead">
+                  <Select value={leadId} onValueChange={setLeadId}>
+                    <SelectTrigger id="team-lead">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {users.map((u) => (
+                        <SelectItem key={u.id} value={u.id}>
+                          {u.name}
+                          {u.id === currentUserId ? " (you)" : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field label="Timezone" htmlFor="team-timezone">
+                  <Select value={timezone} onValueChange={setTimezone}>
+                    <SelectTrigger id="team-timezone">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TIMEZONES.map((tz) => (
+                        <SelectItem key={tz} value={tz}>
+                          {tz}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </div>
+              {teams.length > 0 && (
+                <Field label="Clone settings from" htmlFor="team-clone" hint="Copies the chosen team's members into the new team.">
+                  <Select value={cloneFrom} onValueChange={setCloneFrom}>
+                    <SelectTrigger id="team-clone">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Don&apos;t clone</SelectItem>
+                      {teams.map((t) => (
+                        <SelectItem key={t.id} value={t.id}>
+                          {t.name} ({t.identifier})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+            </FormSection>
 
             <div className="flex items-start justify-between rounded-md border border-input px-3 py-2.5">
               <div className="flex items-start gap-2">
@@ -253,16 +306,14 @@ export function CreateTeamDialog({
             </div>
           </div>
 
-          <DialogFooter>
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2">
-                <Switch checked={createMore} onCheckedChange={setCreateMore} id="create-more" />
-                <Label htmlFor="create-more" className="cursor-pointer">
-                  Create more
-                </Label>
-              </div>
+          <DialogFooter className="shrink-0 flex-wrap gap-y-2">
+            <div className="flex items-center gap-2">
+              <Switch checked={createMore} onCheckedChange={setCreateMore} id="create-more" />
+              <Label htmlFor="create-more" className="cursor-pointer">
+                Create another
+              </Label>
             </div>
-            <Button type="submit" variant="primary" disabled={pending}>
+            <Button type="submit" variant="primary" disabled={pending || !!identifierError}>
               {pending ? "Creating..." : "Create team"}
             </Button>
           </DialogFooter>
