@@ -288,13 +288,17 @@ export function ProjectList({
                       teamGroupClass(p.team.color).accent,
                     )}
                   >
-                    {/* Stretched link: the whole row opens the project, while the
-                      action buttons below sit above it and stay clickable. */}
-                    <Link href={`/projects/${p.id}`} className="absolute inset-0" aria-label={`Open ${p.name}`} />
-                    <div className="pointer-events-none flex min-w-0 flex-1 items-center gap-3">
+                    {/* Only the name opens the project; the row itself isn't a
+                      link, so the edit button is the clear way to edit. */}
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <span className="truncate text-sm text-foreground">{p.name}</span>
+                          <Link
+                            href={`/projects/${p.id}`}
+                            className="truncate text-sm font-medium text-foreground hover:underline"
+                          >
+                            {p.name}
+                          </Link>
                           {p.isDraft && (
                             <span className="shrink-0 rounded bg-accent px-1.5 py-0.5 text-[10px] text-muted-foreground">
                               Draft
