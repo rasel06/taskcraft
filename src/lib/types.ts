@@ -46,6 +46,7 @@ export interface ProjectOverview {
   targetDate: string | null;
   issueCount: number;
   memberCount: number;
+  memberIds: string[];
   canManage: boolean;
   team: { id: string; name: string; identifier: string; color: string; icon: string };
   lead: { id: string; name: string; avatarUrl: string | null };

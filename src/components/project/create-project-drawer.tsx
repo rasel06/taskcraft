@@ -23,10 +23,10 @@ import { Calendar } from "@/components/ui/calendar";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { PriorityIcon } from "@/components/shared/priority-icon";
 import { UserAvatar } from "@/components/shared/user-avatar";
-import { createProject } from "@/actions/projects";
+import { createProject, updateProject, addProjectMember, removeProjectMember } from "@/actions/projects";
 import { PRIORITIES, DATE_GRANULARITIES, type DateGranularity } from "@/lib/constants";
 import { cn } from "@/lib/utils";
-import type { TeamWithProjects, UserLite } from "@/lib/types";
+import type { TeamWithProjects, UserLite, ProjectOverview } from "@/lib/types";
 import type { IssueStatusPresetDef } from "@/lib/project-status";
 import {
   IssueWorkflowPicker,
@@ -89,6 +89,8 @@ export function CreateProjectDrawer({
   users,
   issueStatusPresets,
   defaultTeamId,
+  project,
+  currentUserId,
   trigger,
 }: {
   teams: TeamWithProjects[];
@@ -96,20 +98,26 @@ export function CreateProjectDrawer({
   // Library the project's issue workflow is chosen from.
   issueStatusPresets: IssueStatusPresetDef[];
   defaultTeamId?: string;
+  // When set, the dialog edits this project (core fields) instead of creating.
+  project?: ProjectOverview;
+  currentUserId?: string;
   trigger: React.ReactNode;
 }) {
+  const isEdit = !!project;
   const [open, setOpen] = React.useState(false);
   const [pending, setPending] = React.useState<"draft" | "publish" | null>(null);
 
-  const [name, setName] = React.useState("");
-  const [description, setDescription] = React.useState("");
-  const [teamId, setTeamId] = React.useState(defaultTeamId ?? teams[0]?.id ?? "");
-  const [leadId, setLeadId] = React.useState("");
-  const [memberIds, setMemberIds] = React.useState<string[]>([]);
-  const [priority, setPriority] = React.useState<string>(PRIORITIES[0]);
+  const [name, setName] = React.useState(project?.name ?? "");
+  const [description, setDescription] = React.useState(project?.description ?? "");
+  const [teamId, setTeamId] = React.useState(project?.team.id ?? defaultTeamId ?? teams[0]?.id ?? "");
+  const [leadId, setLeadId] = React.useState(project?.lead.id ?? "");
+  const [memberIds, setMemberIds] = React.useState<string[]>(
+    project ? project.memberIds.filter((id) => id !== project.lead.id) : [],
+  );
+  const [priority, setPriority] = React.useState<string>(project?.priority ?? PRIORITIES[0]);
   const [granularity, setGranularity] = React.useState<DateGranularity>("Month");
-  const [startDate, setStartDate] = React.useState<Date | undefined>();
-  const [targetDate, setTargetDate] = React.useState<Date | undefined>();
+  const [startDate, setStartDate] = React.useState<Date | undefined>(project?.startDate ? new Date(project.startDate) : undefined);
+  const [targetDate, setTargetDate] = React.useState<Date | undefined>(project?.targetDate ? new Date(project.targetDate) : undefined);
   const [milestones, setMilestones] = React.useState<DraftMilestone[]>([]);
   const [workflow, setWorkflow] = React.useState<WorkflowSelection>(() => initialWorkflowSelection(issueStatusPresets));
   const [msName, setMsName] = React.useState("");
@@ -128,6 +136,16 @@ export function CreateProjectDrawer({
   }
 
   function reset() {
+    if (isEdit && project) {
+      setName(project.name);
+      setDescription(project.description ?? "");
+      setLeadId(project.lead.id);
+      setMemberIds(project.memberIds.filter((id) => id !== project.lead.id));
+      setPriority(project.priority);
+      setStartDate(project.startDate ? new Date(project.startDate) : undefined);
+      setTargetDate(project.targetDate ? new Date(project.targetDate) : undefined);
+      return;
+    }
     resetFields();
     setLeadId("");
     setMemberIds([]);
@@ -135,6 +153,42 @@ export function CreateProjectDrawer({
     setStartDate(undefined);
     setTargetDate(undefined);
     setWorkflow(initialWorkflowSelection(issueStatusPresets));
+  }
+
+  async function saveEdit() {
+    if (!project) return;
+    if (!name.trim()) {
+      toast.error("Project name is required");
+      return;
+    }
+    if (!leadId) {
+      toast.error("Pick a project lead");
+      return;
+    }
+    setPending("publish");
+    try {
+      await updateProject(project.id, {
+        name,
+        description: description || null,
+        priority,
+        leadId,
+        startDate: startDate?.toISOString() ?? null,
+        targetDate: targetDate?.toISOString() ?? null,
+      });
+      // Reconcile members against the new selection; the lead is always a member.
+      const desired = new Set([...memberIds, leadId]);
+      const previous = new Set(project.memberIds);
+      const toAdd = [...desired].filter((id) => !previous.has(id));
+      const toRemove = [...previous].filter((id) => !desired.has(id) && id !== currentUserId);
+      await Promise.all(toAdd.map((id) => addProjectMember(project.id, id)));
+      await Promise.all(toRemove.map((id) => removeProjectMember(project.id, id)));
+      toast.success("Project updated");
+      setOpen(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update project");
+    } finally {
+      setPending(null);
+    }
   }
 
   function upsertMilestone() {
@@ -227,12 +281,12 @@ export function CreateProjectDrawer({
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent size="xl" className="flex max-h-[85vh] flex-col overflow-hidden">
         <DialogHeader className="shrink-0">
-          <DialogTitle>New project</DialogTitle>
+          <DialogTitle>{isEdit ? "Edit project" : "New project"}</DialogTitle>
         </DialogHeader>
 
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-5">
           <section className="flex flex-col gap-3">
-            <Select value={teamId} onValueChange={setTeamId}>
+            <Select value={teamId} onValueChange={setTeamId} disabled={isEdit}>
               <SelectTrigger className="h-8 w-auto min-w-40 gap-1.5 rounded-md border border-border bg-muted/30 text-xs">
                 <SelectValue placeholder="Choose a team..." />
               </SelectTrigger>
@@ -363,6 +417,7 @@ export function CreateProjectDrawer({
             </div>
           </section>
 
+          {!isEdit && (
           <section className="flex flex-col gap-2 border-t border-border pt-4">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Issue workflow</h3>
             <p className="text-xs text-muted-foreground">The statuses (board columns) this project&apos;s issues move through.</p>
@@ -373,7 +428,9 @@ export function CreateProjectDrawer({
               disabled={!!pending}
             />
           </section>
+          )}
 
+          {!isEdit && (
           <section className="flex flex-col gap-2 border-t border-border pt-4">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Milestones</h3>
             {milestones.length > 0 ? (
@@ -442,26 +499,38 @@ export function CreateProjectDrawer({
               </div>
             </div>
           </section>
+          )}
         </div>
 
-        <DialogFooter className="shrink-0">
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-faint-foreground">Drafts are only visible to you and members you add</span>
-            <div className="flex items-center gap-2">
-              <Switch checked={createMore} onCheckedChange={setCreateMore} id="create-more" />
-              <Label htmlFor="create-more" className="cursor-pointer">
-                Create more
-              </Label>
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" disabled={!!pending} onClick={() => submit("draft")}>
-              {pending === "draft" ? "Saving..." : "Save as draft"}
-            </Button>
-            <Button type="button" variant="primary" disabled={!!pending} onClick={() => submit("publish")}>
-              {pending === "publish" ? "Publishing..." : "Publish"}
-            </Button>
-          </div>
+        <DialogFooter className="shrink-0 flex-wrap gap-y-2">
+          {isEdit ? (
+            <>
+              <span className="text-xs text-faint-foreground">Workflow and milestones are managed in project settings.</span>
+              <Button type="button" variant="primary" disabled={!!pending} onClick={saveEdit}>
+                {pending ? "Saving..." : "Save changes"}
+              </Button>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-faint-foreground">Drafts are only visible to you and members you add</span>
+                <div className="flex items-center gap-2">
+                  <Switch checked={createMore} onCheckedChange={setCreateMore} id="create-more" />
+                  <Label htmlFor="create-more" className="cursor-pointer">
+                    Create more
+                  </Label>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" disabled={!!pending} onClick={() => submit("draft")}>
+                  {pending === "draft" ? "Saving..." : "Save as draft"}
+                </Button>
+                <Button type="button" variant="primary" disabled={!!pending} onClick={() => submit("publish")}>
+                  {pending === "publish" ? "Publishing..." : "Publish"}
+                </Button>
+              </div>
+            </>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -15,7 +15,7 @@ export default async function ProjectsPage() {
     getProjectStatuses(),
   ]);
   const canCreate = can(user, "create_projects");
-  const issueStatusPresets = canCreate ? await getIssueStatusPresets() : [];
+  const issueStatusPresets = await getIssueStatusPresets();
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
@@ -43,7 +43,15 @@ export default async function ProjectsPage() {
           <p className="text-sm">No published projects yet</p>
         </div>
       ) : (
-        <ProjectList projects={projects} statuses={statuses} canDelete={canCreate} />
+        <ProjectList
+          projects={projects}
+          statuses={statuses}
+          allTeams={teams}
+          users={users}
+          issueStatusPresets={issueStatusPresets}
+          currentUserId={user?.id ?? ""}
+          canDelete={canCreate}
+        />
       )}
     </div>
   );

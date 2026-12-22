@@ -155,6 +155,7 @@ export async function getProjectsOverview(
     targetDate: p.targetDate?.toISOString() ?? null,
     issueCount: p._count.issues,
     memberCount: p._count.members,
+    memberIds: p.members.map((m) => m.userId),
     canManage: isAdmin || (!!user && p.members.some((m) => m.userId === user.id)),
     team: p.team,
     lead: p.lead,

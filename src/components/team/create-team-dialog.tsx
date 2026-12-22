@@ -20,7 +20,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Field, FormSection, FormError } from "@/components/ui/form";
-import { createTeam } from "@/actions/teams";
+import { createTeam, updateTeam } from "@/actions/teams";
 import { Check, ChevronDown } from "lucide-react";
 import { TIMEZONES, TEAM_ICONS, TEAM_COLORS } from "@/lib/constants";
 import { TEAM_ICON_MAP } from "@/components/shared/team-icon";
@@ -31,23 +31,27 @@ export function CreateTeamDialog({
   teams,
   users,
   currentUserId,
+  team,
   trigger,
 }: {
   teams: TeamWithProjects[];
   users: UserLite[];
   currentUserId: string;
+  // When set, the dialog edits this team instead of creating a new one.
+  team?: TeamWithProjects;
   trigger: React.ReactNode;
 }) {
+  const isEdit = !!team;
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [pending, setPending] = React.useState(false);
-  const [name, setName] = React.useState("");
-  const [identifier, setIdentifier] = React.useState("");
-  const [timezone, setTimezone] = React.useState(TIMEZONES[5]);
-  const [isPrivate, setIsPrivate] = React.useState(false);
-  const [icon, setIcon] = React.useState<string>(TEAM_ICONS[0]);
-  const [color, setColor] = React.useState<string>(TEAM_COLORS[8].key);
-  const [leadId, setLeadId] = React.useState<string>(currentUserId);
+  const [name, setName] = React.useState(team?.name ?? "");
+  const [identifier, setIdentifier] = React.useState(team?.identifier ?? "");
+  const [timezone, setTimezone] = React.useState(team?.timezone ?? TIMEZONES[5]);
+  const [isPrivate, setIsPrivate] = React.useState(team?.isPrivate ?? false);
+  const [icon, setIcon] = React.useState<string>(team?.icon ?? TEAM_ICONS[0]);
+  const [color, setColor] = React.useState<string>(team?.color ?? TEAM_COLORS[8].key);
+  const [leadId, setLeadId] = React.useState<string>(team?.lead?.id ?? currentUserId);
   const [cloneFrom, setCloneFrom] = React.useState<string>("none");
   const [createMore, setCreateMore] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -68,6 +72,17 @@ export function CreateTeamDialog({
   }
 
   function reset() {
+    if (isEdit && team) {
+      setName(team.name);
+      setIdentifier(team.identifier);
+      setTimezone(team.timezone);
+      setIsPrivate(team.isPrivate);
+      setIcon(team.icon);
+      setColor(team.color);
+      setLeadId(team.lead?.id ?? currentUserId);
+      setError(null);
+      return;
+    }
     resetFields();
     setTimezone(TIMEZONES[5]);
     setIsPrivate(false);
@@ -83,7 +98,14 @@ export function CreateTeamDialog({
     setError(null);
     setPending(true);
     try {
-      const team = await createTeam({
+      if (isEdit && team) {
+        await updateTeam(team.id, { name, timezone, isPrivate, icon, color, leadId });
+        toast.success(`Team "${name}" updated`);
+        setOpen(false);
+        router.refresh();
+        return;
+      }
+      const created = await createTeam({
         name,
         identifier,
         timezone,
@@ -93,7 +115,7 @@ export function CreateTeamDialog({
         leadId,
         cloneFromTeamId: cloneFrom === "none" ? null : cloneFrom,
       });
-      toast.success(`Team "${team.name}" created`);
+      toast.success(`Team "${created.name}" created`);
       if (createMore) {
         resetFields();
         nameRef.current?.focus();
@@ -101,22 +123,28 @@ export function CreateTeamDialog({
       } else {
         setOpen(false);
         reset();
-        router.push(`/teams/${team.id}/issues`);
+        router.push(`/teams/${created.id}/issues`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create team");
+      setError(err instanceof Error ? err.message : `Failed to ${isEdit ? "update" : "create"} team`);
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) reset();
+      }}
+    >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="flex max-h-[90vh] w-[calc(100%-1.5rem)] flex-col overflow-hidden">
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <DialogHeader className="shrink-0">
-            <DialogTitle>Create team</DialogTitle>
+            <DialogTitle>{isEdit ? "Edit team" : "Create team"}</DialogTitle>
             <DialogDescription>Teams group projects and control who can see them.</DialogDescription>
           </DialogHeader>
 
@@ -141,7 +169,14 @@ export function CreateTeamDialog({
                     required
                   />
                 </Field>
-                <Field label="Identifier" htmlFor="team-identifier" required error={identifierError} className="w-full sm:w-28">
+                <Field
+                  label="Identifier"
+                  htmlFor="team-identifier"
+                  required
+                  error={isEdit ? null : identifierError}
+                  hint={isEdit ? "Can't be changed" : undefined}
+                  className="w-full sm:w-28"
+                >
                   <Input
                     id="team-identifier"
                     value={identifier}
@@ -149,6 +184,7 @@ export function CreateTeamDialog({
                     maxLength={4}
                     placeholder="FRO"
                     aria-invalid={!!identifierError || undefined}
+                    disabled={isEdit}
                     required
                   />
                 </Field>
@@ -269,7 +305,7 @@ export function CreateTeamDialog({
                   </Select>
                 </Field>
               </div>
-              {teams.length > 0 && (
+              {!isEdit && teams.length > 0 && (
                 <Field label="Clone settings from" htmlFor="team-clone" hint="Copies the chosen team's members into the new team.">
                   <Select value={cloneFrom} onValueChange={setCloneFrom}>
                     <SelectTrigger id="team-clone">
@@ -306,15 +342,17 @@ export function CreateTeamDialog({
             </div>
           </div>
 
-          <DialogFooter className="shrink-0 flex-wrap gap-y-2">
-            <div className="flex items-center gap-2">
-              <Switch checked={createMore} onCheckedChange={setCreateMore} id="create-more" />
-              <Label htmlFor="create-more" className="cursor-pointer">
-                Create another
-              </Label>
-            </div>
-            <Button type="submit" variant="primary" disabled={pending || !!identifierError}>
-              {pending ? "Creating..." : "Create team"}
+          <DialogFooter className="shrink-0 flex-wrap justify-end gap-y-2">
+            {!isEdit && (
+              <div className="mr-auto flex items-center gap-2">
+                <Switch checked={createMore} onCheckedChange={setCreateMore} id="create-more" />
+                <Label htmlFor="create-more" className="cursor-pointer">
+                  Create another
+                </Label>
+              </div>
+            )}
+            <Button type="submit" variant="primary" disabled={pending || (!isEdit && !!identifierError)}>
+              {pending ? (isEdit ? "Saving..." : "Creating...") : isEdit ? "Save changes" : "Create team"}
             </Button>
           </DialogFooter>
         </form>
