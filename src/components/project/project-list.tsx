@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Search, ListFilter, ArrowUpDown, Plus, X } from "lucide-react";
+import { Search, ListFilter, ArrowUpDown, Plus, X, Users } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import {
@@ -292,11 +292,20 @@ export function ProjectList({ projects, statuses }: { projects: ProjectOverview[
                     <div className="text-xs text-faint-foreground">{p.team.identifier} · {p.team.name}</div>
                   </div>
                   <PriorityIcon priority={p.priority} />
-                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <UserAvatar user={p.lead} className="h-4 w-4" /> {p.lead.name}
+                  <span className="hidden w-24 truncate text-right text-xs text-muted-foreground lg:inline">{p.status}</span>
+                  <span className="flex w-36 items-center gap-1.5 text-xs text-muted-foreground">
+                    <UserAvatar user={p.lead} className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{p.lead.name}</span>
                   </span>
-                  <span className="w-24 text-right text-xs text-muted-foreground">
-                    {p.targetDate ? formatDate(p.targetDate) : "No date"}
+                  <span title="Start date" className="hidden w-24 text-right text-xs text-muted-foreground sm:inline">
+                    {p.startDate ? formatDate(p.startDate) : "—"}
+                  </span>
+                  <span title="Target date" className="hidden w-24 text-right text-xs text-muted-foreground sm:inline">
+                    {p.targetDate ? formatDate(p.targetDate) : "—"}
+                  </span>
+                  <span className="hidden w-24 items-center justify-end gap-1 text-right text-xs text-faint-foreground md:flex">
+                    <Users className="h-3.5 w-3.5 shrink-0" />
+                    {p.memberCount} member{p.memberCount === 1 ? "" : "s"}
                   </span>
                   <span className="w-16 text-right text-xs text-faint-foreground">{p.issueCount} issues</span>
                 </Link>

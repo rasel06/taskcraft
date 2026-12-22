@@ -128,7 +128,7 @@ export async function getVisibleProjects(user: AuthUser, teamId?: string) {
     include: {
       team: { select: { id: true, name: true, identifier: true, color: true, icon: true } },
       lead: { select: { id: true, name: true, avatarUrl: true } },
-      _count: { select: { issues: true } },
+      _count: { select: { issues: true, members: true } },
     },
   });
   return projects;
@@ -150,6 +150,7 @@ export async function getProjectsOverview(
     startDate: p.startDate?.toISOString() ?? null,
     targetDate: p.targetDate?.toISOString() ?? null,
     issueCount: p._count.issues,
+    memberCount: p._count.members,
     team: p.team,
     lead: p.lead,
   }));
