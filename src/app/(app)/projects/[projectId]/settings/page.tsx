@@ -7,6 +7,7 @@ import { ProjectWorkflowEditor } from "@/components/settings/issue-workflow";
 import { AccessDenied } from "@/components/shared/access-denied";
 import { ProjectSettingsForm } from "@/components/project/project-settings-form";
 import { ProjectMembersManager } from "@/components/project/project-members-manager";
+import { DeleteProjectDialog } from "@/components/project/delete-project-dialog";
 
 export default async function ProjectSettingsPage({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = await params;
@@ -18,6 +19,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
           user: { select: { id: true, name: true, email: true, avatarUrl: true, role: { select: { id: true, name: true } } } },
         },
       },
+      _count: { select: { issues: true } },
     },
   });
   if (!project) notFound();
@@ -25,6 +27,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
   const user = await getCurrentUser();
   const allowed = await canAccessProject(projectId, user);
   const canManage = await canManageProject(projectId, user);
+  const canDelete = can(user, "create_projects");
   const [issueStatuses, presets, statusUsage] = allowed
     ? await Promise.all([getIssueStatuses(projectId), getIssueStatusPresets(), getIssueStatusUsage(projectId)])
     : [[], [], {}];
@@ -71,6 +74,17 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
               canManage={can(user, "manage_issue_statuses")}
             />
           </section>
+          {canDelete && (
+            <section className="flex flex-col gap-3 border-t border-border pt-6">
+              <div className="flex flex-col gap-1">
+                <h2 className="text-xs font-semibold uppercase tracking-wide text-red-600 dark:text-red-400">Danger zone</h2>
+                <p className="text-sm text-muted-foreground">
+                  Deleting this project permanently removes its issues, milestones, members and workflow.
+                </p>
+              </div>
+              <DeleteProjectDialog projectId={project.id} projectName={project.name} issueCount={project._count.issues} />
+            </section>
+          )}
         </div>
       )}
     </div>

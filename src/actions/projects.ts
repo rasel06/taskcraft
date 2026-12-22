@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { requireProjectManage, getCurrentUser, requirePermission } from "@/lib/auth";
 import { dispatchNotification, projectRecipients, appUrl } from "@/lib/notify";
 import { getProjectStatuses, getIssueStatusPresets, workflowRowsFromPresets } from "@/lib/data";
+import { parseIssueAttachments } from "@/lib/attachments";
+import { deleteUpload } from "@/lib/private-uploads";
 import { formatProjectChanges, type FieldChange } from "@/lib/notify/format";
 import {
   projectCreatedMessage,
@@ -287,6 +289,51 @@ export async function removeProjectMember(projectId: string, userId: string) {
       { event: "project_member_removed", projectId },
     );
   }
+}
+
+/**
+ * Permanently delete a project and everything under it.
+ *
+ * Permission: only roles that can create projects (the seeded Admin) may
+ * delete one — a plain project member must not be able to wipe a whole
+ * project's history.
+ *
+ * Dependencies: issues, milestones, members and the issue-workflow rows are
+ * removed by the database (onDelete: Cascade). The only things the cascade
+ * can't reach are the uploaded files on disk, so their paths are collected
+ * before the delete and removed afterwards to avoid orphaning them.
+ */
+export async function deleteProject(projectId: string) {
+  await requirePermission("create_projects");
+
+  const project = await prisma.project.findUnique({
+    where: { id: projectId },
+    select: {
+      name: true,
+      issues: {
+        select: {
+          attachments: true,
+          comments: { select: { attachments: { select: { url: true } } } },
+        },
+      },
+    },
+  });
+  if (!project) throw new Error("Project not found");
+
+  // Gather every on-disk file (issue attachments + comment attachments)
+  // before the rows that reference them are cascaded away.
+  const files: string[] = [];
+  for (const issue of project.issues) {
+    for (const a of parseIssueAttachments(issue.attachments)) files.push(a.url);
+    for (const c of issue.comments) for (const a of c.attachments) files.push(a.url);
+  }
+
+  await prisma.project.delete({ where: { id: projectId } });
+
+  await Promise.all(files.map((f) => deleteUpload(f)));
+
+  revalidatePath("/", "layout");
+  return { name: project.name, issueCount: project.issues.length, fileCount: files.length };
 }
 
 export async function updateProjectMemberRole(projectId: string, userId: string, role: "ADMIN" | "MEMBER") {
