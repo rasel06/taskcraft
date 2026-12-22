@@ -25,6 +25,10 @@ export async function listMembers() {
   });
 }
 
+// Basic shape check so invalid addresses can't slip past the browser's
+// type="email" when a server action is called directly.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 const UNIQUE_FIELD_LABELS: Record<string, string> = {
   email: "email",
   bankId: "bank ID",
@@ -58,6 +62,7 @@ export async function createMember(input: {
   if (!name || !email || !bankId || !fileNumber || !mobile) {
     throw new Error("Name, email, bank ID, file number, and mobile are required");
   }
+  if (!EMAIL_RE.test(email)) throw new Error("Enter a valid email address");
   if (input.password.length < 8) throw new Error("Password must be at least 8 characters");
 
   await assertUnique("email", email);
@@ -88,6 +93,7 @@ export async function updateMember(
   if (!name || !email || !bankId || !fileNumber || !mobile) {
     throw new Error("Name, email, bank ID, file number, and mobile are required");
   }
+  if (!EMAIL_RE.test(email)) throw new Error("Enter a valid email address");
 
   if (userId === admin.id) {
     const newRole = input.roleId ? await prisma.workspaceRole.findUnique({ where: { id: input.roleId } }) : null;
