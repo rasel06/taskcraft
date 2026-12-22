@@ -3,13 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Inbox, ListChecks, LayoutGrid, Map, BarChart3, Plus, FolderKanban, PanelLeftClose, PanelLeftOpen, Menu, Users, ScrollText } from "lucide-react";
+import { Inbox, ListChecks, LayoutGrid, Map, BarChart3, Plus, FolderKanban, PanelLeftClose, PanelLeftOpen, Menu, Users, UsersRound, ScrollText } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SearchModal } from "@/components/search/search-modal";
-import { TeamNavItem } from "@/components/layout/team-nav-item";
 import { AccountMenu } from "@/components/layout/account-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { CreateTeamDialog } from "@/components/team/create-team-dialog";
 import { CreateProjectDrawer } from "@/components/project/create-project-drawer";
 import { CreateIssueDialog } from "@/components/issue/create-issue-dialog";
 import { HelpDialog } from "@/components/help-dialog";
@@ -21,6 +19,7 @@ const CORE_LINKS = [
   { href: "/inbox", label: "Inbox", icon: Inbox },
   { href: "/my-issues", label: "My Issues", icon: ListChecks },
   { href: "/projects", label: "Projects", icon: FolderKanban },
+  { href: "/teams", label: "Teams", icon: UsersRound },
   { href: "/views", label: "Views", icon: LayoutGrid },
   { href: "/roadmaps", label: "Roadmaps", icon: Map },
   { href: "/reports", label: "Reports", icon: BarChart3 },
@@ -207,28 +206,7 @@ export function Sidebar({
         </nav>
       )}
 
-      {collapsed ? (
-        <div className="mx-2 mt-4 border-t border-border" />
-      ) : (
-        <div className="mt-4 flex items-center justify-between px-5">
-          <span className="text-xs font-medium text-faint-foreground">Teams</span>
-          <CreateTeamDialog
-            teams={teams}
-            users={users}
-            currentUserId={currentUser?.id ?? ""}
-            trigger={
-              <button className="text-faint-foreground hover:text-foreground">
-                <Plus className="h-3.5 w-3.5" />
-              </button>
-            }
-          />
-        </div>
-      )}
-      <div className={cn("flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-1.5", collapsed && "items-center px-2")}>
-        {teams.map((team) => (
-          <TeamNavItem key={team.id} team={team} collapsed={collapsed} currentUserId={currentUser?.id} />
-        ))}
-      </div>
+      <div className="flex-1 overflow-y-auto" />
 
       <div className={cn("flex items-center gap-2 border-t border-border px-2 py-2", collapsed && "flex-col gap-1.5")}>
         <div className={cn("min-w-0 flex-1", collapsed && "flex-none")}>
