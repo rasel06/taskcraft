@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { formatDay } from "@/lib/due-dates";
 import { boldTg, boldSlack, statusBadge, priorityBadge } from "@/lib/notify/render";
 
 export interface FieldChange {
@@ -22,6 +23,7 @@ const ISSUE_FIELD_LABELS: Record<string, string> = {
   cycleId: "Cycle",
   labels: "Labels",
   attachments: "Attachments",
+  dueDate: "Due date",
 };
 
 const PROJECT_FIELD_LABELS: Record<string, string> = {
@@ -70,6 +72,10 @@ export async function formatIssueChanges(changes: FieldChange[]): Promise<Change
     }
     if (c.field === "priority") {
       return { tg: `${boldTg(label)}: ${priorityBadge(c.from ?? "—")} → ${boldTg(priorityBadge(c.to ?? "—"))}`, slack: `${boldSlack(label)}: ${priorityBadge(c.from ?? "—")} → ${boldSlack(priorityBadge(c.to ?? "—"))}` };
+    }
+    if (c.field === "dueDate") {
+      const [from, to] = [c.from, c.to].map((day) => (day ? formatDay(day) : "—"));
+      return { tg: `${boldTg(label)}: ${from} → ${boldTg(to)}`, slack: `${boldSlack(label)}: ${from} → ${boldSlack(to)}` };
     }
     if (c.field === "description") {
       return { tg: `${boldTg(label)} updated`, slack: `${boldSlack(label)} updated` };

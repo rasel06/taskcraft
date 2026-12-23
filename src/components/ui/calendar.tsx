@@ -35,8 +35,9 @@ function Calendar({ className, classNames, showOutsideDays = true, ...props }: C
           buttonVariants({ variant: "ghost" }),
           "h-8 w-8 p-0 font-normal aria-selected:opacity-100",
         ),
-        selected: "bg-primary text-primary-foreground rounded-md hover:bg-primary",
-        today: "text-primary font-semibold",
+        // The button sets its own text color, so the day's has to be set on it.
+        selected: "bg-primary rounded-md [&>button]:text-primary-foreground [&>button:hover]:bg-transparent",
+        today: "[&>button]:font-bold [&>button]:underline [&>button]:underline-offset-4",
         outside: "text-faint-foreground opacity-50",
         disabled: "text-faint-foreground opacity-50",
         hidden: "invisible",

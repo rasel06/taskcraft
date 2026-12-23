@@ -7,6 +7,16 @@ export function isTelegramConfigured() {
   return Boolean(process.env.TELEGRAM_BOT_TOKEN);
 }
 
+export class TelegramError extends Error {
+  // Sending the same message again wouldn't help.
+  readonly permanent: boolean;
+
+  constructor(status: number, body: string) {
+    super(`Telegram sendMessage failed: ${status} ${body}`);
+    this.permanent = status >= 400 && status < 500 && status !== 401 && status !== 404 && status !== 429;
+  }
+}
+
 export async function sendTelegramMessage(chatId: string, text: string) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return;
@@ -18,7 +28,7 @@ export async function sendTelegramMessage(chatId: string, text: string) {
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
-    throw new Error(`Telegram sendMessage failed: ${res.status} ${body}`);
+    throw new TelegramError(res.status, body);
   }
 }
 

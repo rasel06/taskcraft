@@ -12,6 +12,7 @@ import { MilestonesPanel } from "@/components/project/milestones-panel";
 import { CreateIssueDialog } from "@/components/issue/create-issue-dialog";
 import { IssueDetailModal } from "@/components/issue/issue-detail-modal";
 import { parseIssueAttachments } from "@/lib/attachments";
+import { toDay } from "@/lib/due-dates";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/utils";
 import { Plus, Calendar, Settings } from "lucide-react";
@@ -174,6 +175,7 @@ export default async function ProjectPage({
             labels: fullSelectedIssue.labels,
             attachments: parseIssueAttachments(fullSelectedIssue.attachments),
             createdAt: fullSelectedIssue.createdAt.toISOString(),
+            dueDate: toDay(fullSelectedIssue.dueDate),
             assigneeIds: fullSelectedIssue.assignees.map((a) => a.userId),
             team: { id: project.team.id, name: project.team.name, icon: project.team.icon, color: project.team.color },
             activity: fullSelectedIssue.activity.map((a) => ({

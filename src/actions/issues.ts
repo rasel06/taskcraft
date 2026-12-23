@@ -28,6 +28,8 @@ import { dispatchNotification, issueRecipients, appUrl } from "@/lib/notify";
 
 import { getIssueStatuses, getActivityReferenceNames } from "@/lib/data";
 
+import { fromDay, isDay, toDay } from "@/lib/due-dates";
+
 import { formatIssueChanges, type FieldChange } from "@/lib/notify/format";
 
 import {
@@ -51,6 +53,8 @@ export interface CreateIssueInput {
   cycleId?: string | null;
   labels?: string[];
   attachments?: IssueAttachment[];
+  // "YYYY-MM-DD"
+  dueDate?: string | null;
 }
 
 const ISSUE_UPLOAD_PREFIX = "issues/";
@@ -90,6 +94,12 @@ async function resolveIssueStatus(
   }
 
   return status;
+}
+
+function parseDueDate(day: string | null | undefined): Date | null {
+  if (!day) return null;
+  if (!isDay(day)) throw new UserError("Pick a valid due date");
+  return fromDay(day);
 }
 
 /**
@@ -224,6 +234,8 @@ export const createIssue = reportErrors(async function (input: CreateIssueInput)
 
   const status = await resolveIssueStatus(input.projectId, input.status);
 
+  const dueDate = parseDueDate(input.dueDate);
+
   const issue = await prisma.$transaction(async (tx) => {
     const team = await tx.team.update({
       where: {
@@ -256,6 +268,8 @@ export const createIssue = reportErrors(async function (input: CreateIssueInput)
         milestoneId: input.milestoneId || null,
 
         cycleId: input.cycleId || null,
+
+        dueDate,
 
         labels: (input.labels ?? []).join(","),
 
@@ -323,6 +337,7 @@ const TRACKED_FIELDS = [
   "milestoneId",
   "cycleId",
   "labels",
+  "dueDate",
 ] as const;
 
 /**
@@ -366,6 +381,7 @@ const ISSUE_EDITABLE_FIELDS = [
   "cycleId",
   "labels",
   "attachments",
+  "dueDate",
 ] as const;
 
 export const updateIssue = reportErrors(async function (
@@ -380,6 +396,7 @@ export const updateIssue = reportErrors(async function (
     cycleId: string | null;
     labels: string[];
     attachments: IssueAttachment[];
+    dueDate: string | null;
   }>,
 ) {
   input = pickFields(input, ISSUE_EDITABLE_FIELDS);
@@ -431,7 +448,7 @@ export const updateIssue = reportErrors(async function (
     await resolveIssueStatus(before.projectId, input.status);
   }
 
-  const { labels, assigneeIds, attachments, ...rest } = input;
+  const { labels, assigneeIds, attachments, dueDate, ...rest } = input;
 
   const alreadyAssigned = new Set(before.assignees.map((a) => a.userId));
 
@@ -454,6 +471,10 @@ export const updateIssue = reportErrors(async function (
   const data: Record<string, unknown> = {
     ...rest,
   };
+
+  if (dueDate !== undefined) {
+    data.dueDate = parseDueDate(dueDate);
+  }
 
   if (labels !== undefined) {
     data.labels = labels.join(",");
@@ -490,14 +511,13 @@ export const updateIssue = reportErrors(async function (
       data,
     });
 
-    for (const field of TRACKED_FIELDS) {
-      const fromValue = (before as unknown as Record<string, string | null>)[
-        field
-      ];
+    const tracked = { ...before, dueDate: toDay(before.dueDate) };
+    const trackedAfter = { ...updated, dueDate: toDay(updated.dueDate) };
 
-      const toValue = (updated as unknown as Record<string, string | null>)[
-        field
-      ];
+    for (const field of TRACKED_FIELDS) {
+      const fromValue: string | null = tracked[field];
+
+      const toValue: string | null = trackedAfter[field];
 
       if (fromValue === toValue || !(field in data)) {
         continue;

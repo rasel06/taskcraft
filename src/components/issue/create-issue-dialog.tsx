@@ -25,6 +25,7 @@ import { UserAvatar } from "@/components/shared/user-avatar";
 import { createIssue } from "@/actions/issues";
 import { callAction } from "@/lib/action-result";
 import { AttachmentGrid, AttachmentPickerButton, uploadStagedFiles, useStagedFiles } from "@/components/issue/issue-attachments";
+import { DueDatePicker } from "@/components/issue/due-date";
 import { PRIORITIES } from "@/lib/constants";
 import { useProjectIssueStatuses, defaultIssueStatusName } from "@/components/shared/issue-statuses-context";
 import type { ProjectLite, UserLite } from "@/lib/types";
@@ -58,6 +59,7 @@ export function CreateIssueDialog({
   // Fall back to the project's default whenever the chosen status isn't in its
   // workflow (nothing picked yet, or the project was switched).
   const effectiveStatus = statuses.some((s) => s.name === status) ? status : defaultIssueStatusName(statuses);
+  const [dueDate, setDueDate] = React.useState<string | null>(null);
   const [labelInput, setLabelInput] = React.useState("");
   const [labels, setLabels] = React.useState<string[]>([]);
   const { staged: stagedFiles, add: addFiles, remove: removeFile, clear: clearFiles } = useStagedFiles();
@@ -77,6 +79,7 @@ export function CreateIssueDialog({
     setStatus("");
     setPriority(PRIORITIES[0]);
     setAssigneeIds([]);
+    setDueDate(null);
     setLabels([]);
     setProjectId(defaultProjectId ?? "");
   }
@@ -117,6 +120,7 @@ export function CreateIssueDialog({
         projectId,
         labels,
         attachments,
+        dueDate,
       }));
       toast.success(`Issue ${issue.id} created`);
       if (createMore) {
@@ -243,6 +247,8 @@ export function CreateIssueDialog({
                       ))}
                   </SelectContent>
                 </Select>
+
+                <DueDatePicker value={dueDate} onChange={setDueDate} className="border-border bg-muted/30" />
               </div>
               {assigneeIds.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">

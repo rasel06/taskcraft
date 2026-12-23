@@ -12,6 +12,10 @@ export interface IssueView {
   teamIdentifier: string;
   milestoneName: string | null;
   cycleId: string | null;
+  // "YYYY-MM-DD"
+  dueDate: string | null;
+  // In a completed or cancelled status.
+  closed: boolean;
   assignees: { id: string; name: string; avatarUrl: string | null }[];
   attachments: IssueAttachment[];
   commentCount: number;

@@ -20,6 +20,7 @@ import {
   AttachmentPreviewDialog,
   issueAttachmentUrl,
 } from "@/components/issue/issue-attachments";
+import { DueBadge } from "@/components/issue/due-date";
 import { IssueTimelineButton } from "@/components/issue/issue-timeline";
 import type { IssueView } from "@/lib/issue-view";
 
@@ -88,6 +89,7 @@ export function IssueCard({
         <span className="min-w-0 flex-1 truncate text-xs text-foreground">
           {issue.title}
         </span>
+        <DueBadge dueDate={issue.dueDate} closed={issue.closed} compact />
         <PriorityIcon priority={issue.priority} className="h-3.5 w-3.5" />
         <AssigneeAvatars users={issue.assignees} className="h-4 w-4" max={2} />
       </div>
@@ -119,6 +121,11 @@ export function IssueCard({
           />
         )}
         <p className="line-clamp-2 text-sm text-foreground">{issue.title}</p>
+        {issue.dueDate && (
+          <span className="flex">
+            <DueBadge dueDate={issue.dueDate} closed={issue.closed} />
+          </span>
+        )}
         {showProject && (
           <span className="text-xs text-faint-foreground">
             {issue.projectName}

@@ -197,6 +197,7 @@ const NODE_STYLE: Record<string, { icon: React.ComponentType<{ className?: strin
   labels: { icon: Tag, ring: "bg-violet-50 text-violet-600 ring-violet-200 dark:bg-violet-950/60 dark:text-violet-400 dark:ring-violet-900" },
   milestoneId: { icon: Flag, ring: "bg-amber-50 text-amber-600 ring-amber-200 dark:bg-amber-950/60 dark:text-amber-400 dark:ring-amber-900" },
   cycleId: { icon: RefreshCw, ring: "bg-teal-50 text-teal-600 ring-teal-200 dark:bg-teal-950/60 dark:text-teal-400 dark:ring-teal-900" },
+  dueDate: { icon: CalendarClock, ring: "bg-amber-50 text-amber-600 ring-amber-200 dark:bg-amber-950/60 dark:text-amber-400 dark:ring-amber-900" },
   title: { icon: Pencil, ring: "bg-muted text-muted-foreground ring-border" },
   description: { icon: Pencil, ring: "bg-muted text-muted-foreground ring-border" },
 };
@@ -327,9 +328,10 @@ function EventBody({
           {event.toValue && <Quote>{event.toValue}</Quote>}
         </div>
       );
+    case "dueDate":
     case "milestoneId":
     case "cycleId": {
-      const label = event.field === "milestoneId" ? "milestone" : "cycle";
+      const label = { dueDate: "due date", milestoneId: "milestone", cycleId: "cycle" }[event.field];
       return (
         <div className="flex flex-wrap items-center gap-1.5">
           <span>{event.toValue ? `set ${label} to` : `removed the ${label}`}</span>

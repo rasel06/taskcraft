@@ -27,6 +27,7 @@ const EVENT_LABELS: Record<string, string> = {
   project_member_removed: "Member removed",
   project_member_role_changed: "Member role changed",
   comment_reply: "Comment reply",
+  due_reminder: "Due date reminder",
   team_lead_changed: "Team lead changed",
   team_member_added: "Team member added",
   team_member_removed: "Team member removed",

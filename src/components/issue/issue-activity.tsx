@@ -1,4 +1,5 @@
 import * as React from "react";
+import { formatDay } from "@/lib/due-dates";
 
 // One row of an issue's audit trail (IssueActivity), shared by the issue
 // dialog's Activity tab and the card's Timeline dialog.
@@ -25,6 +26,7 @@ export const ACTIVITY_FIELD_LABELS: Record<string, string> = {
   cycleId: "Cycle",
   labels: "Labels",
   attachments: "Attachments",
+  dueDate: "Due date",
 };
 
 export function formatActivityValue(field: string, value: string | null, resolve: NameResolver): string {
@@ -34,6 +36,7 @@ export function formatActivityValue(field: string, value: string | null, resolve
     return ids.map((id) => resolve(id) ?? "Unknown").join(", ");
   }
   if (!value) return "—";
+  if (field === "dueDate") return formatDay(value);
   if (field === "milestoneId" || field === "cycleId") return resolve(value) ?? "Unknown";
   if (field === "description" || field === "title") return value.length > 40 ? `${value.slice(0, 40)}…` : value;
   return value;

@@ -46,6 +46,9 @@ import { TeamIconBadge } from "@/components/shared/team-icon";
 import { updateIssue, deleteIssue } from "@/actions/issues";
 import { markIssueViewed } from "@/actions/comments";
 import { callAction } from "@/lib/action-result";
+import { DueBadge, DueDatePicker } from "@/components/issue/due-date";
+import { dueState } from "@/lib/due-dates";
+import { isClosedCategory } from "@/lib/project-status";
 import { PRIORITIES } from "@/lib/constants";
 import { useProjectIssueStatuses } from "@/components/shared/issue-statuses-context";
 import { formatDate } from "@/lib/utils";
@@ -82,6 +85,8 @@ export interface IssueDetail {
   labels: string;
   attachments: IssueAttachment[];
   createdAt: string;
+  // "YYYY-MM-DD"
+  dueDate: string | null;
   assigneeIds: string[];
   projectName: string;
   team: { id: string; name: string; icon: string; color: string };
@@ -133,6 +138,7 @@ export function IssueDetailModal({
   const { statuses } = useProjectIssueStatuses(issue.projectId);
   const [previewIndex, setPreviewIndex] = React.useState<number | null>(null);
   const labels = issue.labels ? issue.labels.split(",").filter(Boolean) : [];
+  const closed = isClosedCategory(statuses.find((s) => s.name === issue.status)?.category ?? "");
   const comments = issue.comments ?? [];
   const activity = issue.activity ?? [];
 
@@ -608,6 +614,18 @@ export function IssueDetailModal({
                     })}
                   </DropdownMenuContent>
                 </DropdownMenu>
+              </Property>
+
+              <Property label="Due date">
+                <div className="flex flex-wrap items-center gap-2">
+                  <DueDatePicker
+                    value={issue.dueDate}
+                    disabled={!canEdit}
+                    placeholder={canEdit ? "Set date" : "None"}
+                    onChange={(dueDate) => updateField({ dueDate }, "Failed to update the due date")}
+                  />
+                  {!closed && dueState({ dueDate: issue.dueDate, closed }) !== "later" && <DueBadge dueDate={issue.dueDate} closed={closed} />}
+                </div>
               </Property>
 
               <Property label="Labels" icon={<Tag className="h-3.5 w-3.5" />}>

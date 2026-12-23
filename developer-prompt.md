@@ -166,6 +166,14 @@ The sections above are the original build prompt. The live application has since
 - Delivery is fire-and-forget (`Promise.allSettled`) — a Telegram/Slack outage never fails the underlying DB write.
 - Every attempted send (per channel, per recipient) is written to a `NotificationLog` table, viewable at Audit log → Notifications (gated behind the `audit_log.read` grant, held by the built-in Admin role only by default).
 
+### Due dates and reminders
+- `Issue.dueDate` is a calendar day (`@db.Date`), passed around as `"YYYY-MM-DD"` and never as a moment in time. "Today" is always today in Dhaka. All date rules and wording live in `src/lib/due-dates.ts`.
+- Whoever may edit an issue may set, change or remove its due date. Past dates are allowed. Changes show in the issue's history.
+- An open issue is "overdue" after its day and "due soon" from three days before. Issues in a completed or cancelled status are neither.
+- Boards and lists show the date as a badge, can be ordered by due date (issues without one last) and filtered by Overdue, Due soon and No due date. Collapsed cards only show dates that need attention.
+- Reminders (`src/lib/notify/due-reminders.ts`) are started by `src/instrumentation.ts`, in production only. Every 10 minutes between 9:00 and 18:00 Dhaka time, the server looks for people who linked Telegram and weren't reminded today, and sends each one message with their issues that are overdue, or due today or tomorrow. Issues in projects they can't open any more are left out.
+- `User.dueRemindedOn` is set before sending, so several servers never send the same reminder twice. It is put back when Telegram can't be reached, so the next check tries again.
+
 ### Login safety and audit log
 - Five wrong passwords in a row lock an account for 15 minutes; during that time the right password is refused too. Every typed password goes through `checkPassword` in `src/lib/login-guard.ts`, which counts the attempt before comparing, so parallel guesses can't pass the limit. The login form gives one answer for an unknown email, a wrong password and a locked account. People who are already signed in stay signed in.
 - Members shows who is locked, and anyone with `member.reset_password` can unlock them; resetting the password unlocks too.

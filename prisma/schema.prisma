@@ -31,6 +31,8 @@ model User {
   lockedUntil        DateTime?
   // Set when someone else chose the password: only choosing a new one is allowed until then.
   mustChangePassword Boolean          @default(false)
+  // The day (in Dhaka) of their last due date reminder, so they get one a day at most.
+  dueRemindedOn      DateTime?        @db.Date
   createdAt          DateTime         @default(now())
 
   role               WorkspaceRole?   @relation(fields: [roleId], references: [id], onDelete: SetNull)
@@ -281,6 +283,8 @@ model Issue {
   priority     String     @default("No priority")
   labels       String     @default("")
   attachments  String     @default("")
+  // A calendar day, without a time or timezone.
+  dueDate      DateTime?  @db.Date
   creatorId    String?
   projectId    String
   milestoneId  String?
@@ -296,6 +300,8 @@ model Issue {
   activity     IssueActivity[]
   comments     IssueComment[]
   lastViews    IssueLastView[]
+
+  @@index([dueDate])
 }
 
 // Many-to-many: an issue can have multiple assignees.

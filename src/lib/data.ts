@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { issueWhere, projectWhere, teamWhere } from "@/lib/policy";
 import { parseIssueAttachments } from "@/lib/attachments";
+import { toDay } from "@/lib/due-dates";
 import {
   DEFAULT_ISSUE_STATUS_PRESETS,
   DEFAULT_PROJECT_STATUSES,
@@ -36,6 +37,7 @@ type RawIssue = {
   createdAt: Date;
   projectId: string;
   cycleId: string | null;
+  dueDate: Date | null;
   assignees: { user: { id: string; name: string; avatarUrl: string | null } }[];
   milestone: { name: string } | null;
   project: { name: string; team: { identifier: string; isPrivate: boolean; id: string } };
@@ -45,15 +47,18 @@ type RawIssue = {
 };
 
 async function toIssueViews(issues: RawIssue[], user: AuthUser): Promise<IssueView[]> {
-  const editable = await prisma.issue.findMany({
-    where: { id: { in: issues.map((i) => i.id) }, AND: issueWhere(user, "issue.update") },
-    select: { id: true },
-  });
+  const [editable, isClosed] = await Promise.all([
+    prisma.issue.findMany({
+      where: { id: { in: issues.map((i) => i.id) }, AND: issueWhere(user, "issue.update") },
+      select: { id: true },
+    }),
+    getClosedIssueStatusLookup(issues.map((i) => i.projectId)),
+  ]);
   const editableIds = new Set(editable.map((i) => i.id));
-  return issues.map((i) => toIssueView(i, editableIds.has(i.id), user?.id));
+  return issues.map((i) => toIssueView(i, editableIds.has(i.id), isClosed(i.projectId, i.status), user?.id));
 }
 
-function toIssueView(issue: RawIssue, canEdit: boolean, currentUserId?: string): IssueView {
+function toIssueView(issue: RawIssue, canEdit: boolean, closed: boolean, currentUserId?: string): IssueView {
   const latestComment = issue.comments[0];
   const lastViewedAt = (issue.lastViews || undefined)?.[0]?.viewedAt ?? null;
   const hasNewDiscussion =
@@ -73,6 +78,8 @@ function toIssueView(issue: RawIssue, canEdit: boolean, currentUserId?: string):
     teamIdentifier: issue.project.team.identifier,
     milestoneName: issue.milestone?.name ?? null,
     cycleId: issue.cycleId,
+    dueDate: toDay(issue.dueDate),
+    closed,
     assignees: issue.assignees.map((a) => a.user),
     attachments: parseIssueAttachments(issue.attachments),
     commentCount: issue._count.comments,

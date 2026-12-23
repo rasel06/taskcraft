@@ -43,6 +43,7 @@ import { updateIssue } from "@/actions/issues";
 import { addIssueStatusPresetToProject } from "@/actions/issue-status-presets";
 import { callAction } from "@/lib/action-result";
 import { ProjectStatusIcon } from "@/components/shared/project-status-icon";
+import { dueState } from "@/lib/due-dates";
 import { PRIORITIES } from "@/lib/constants";
 import { useProjectIssueStatuses, useIssueStatusColumns } from "@/components/shared/issue-statuses-context";
 import {
@@ -57,8 +58,11 @@ import { cn } from "@/lib/utils";
 import type { IssueView } from "@/lib/issue-view";
 
 type GroupBy = "status" | "priority" | "assignee";
-type OrderBy = "created" | "priority" | "title";
+type OrderBy = "created" | "due" | "priority" | "title";
 type Layout = "board" | "list";
+
+const DUE_FILTERS = { overdue: "Overdue", soon: "Due soon", none: "No due date" } as const;
+type DueFilter = keyof typeof DUE_FILTERS;
 
 const PRIORITY_RANK: Record<string, number> = { Urgent: 0, High: 1, Medium: 2, Low: 3, "No priority": 4 };
 
@@ -88,6 +92,7 @@ export function Board({
   const [layout, setLayout] = React.useState<Layout>("board");
   const [dragIssueId, setDragIssueId] = React.useState<string | null>(null);
   const [priorityFilter, setPriorityFilter] = React.useState<string[]>([]);
+  const [dueFilter, setDueFilter] = React.useState<DueFilter[]>([]);
   const { isCollapsed, toggle: toggleCollapsed, setMany: setCollapsed } = useCollapsedIssues();
   const project = useProjectIssueStatuses(projectId);
   const mergedColumns = useIssueStatusColumns(projectId ? [] : issues.map((i) => i.projectId));
@@ -121,13 +126,18 @@ export function Board({
     if (priorityFilter.length > 0) {
       list = list.filter((i) => priorityFilter.includes(i.priority));
     }
+    if (dueFilter.length > 0) {
+      list = list.filter((i) => (dueFilter as string[]).includes(dueState(i)));
+    }
     list = [...list].sort((a, b) => {
+      // Issues without a due date come last.
+      if (orderBy === "due") return (a.dueDate ?? "9").localeCompare(b.dueDate ?? "9");
       if (orderBy === "priority") return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
       if (orderBy === "title") return a.title.localeCompare(b.title);
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
     return list;
-  }, [issues, search, orderBy, priorityFilter]);
+  }, [issues, search, orderBy, priorityFilter, dueFilter]);
 
   const groups = React.useMemo(() => {
     if (groupBy === "status") {
@@ -167,6 +177,10 @@ export function Board({
     setPriorityFilter((prev) => (prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p]));
   }
 
+  function toggleDue(key: DueFilter) {
+    setDueFilter((prev) => (prev.includes(key) ? prev.filter((x) => x !== key) : [...prev, key]));
+  }
+
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       <div className="flex flex-col gap-2 border-b border-border px-4 py-2.5">
@@ -201,6 +215,19 @@ export function Board({
                 </span>
               </DropdownMenuCheckboxItem>
             ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Due date</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {(Object.keys(DUE_FILTERS) as DueFilter[]).map((key) => (
+              <DropdownMenuCheckboxItem
+                key={key}
+                checked={dueFilter.includes(key)}
+                onCheckedChange={() => toggleDue(key)}
+                onSelect={(e) => e.preventDefault()}
+              >
+                {DUE_FILTERS[key]}
+              </DropdownMenuCheckboxItem>
+            ))}
           </DropdownMenuContent>
         </DropdownMenu>
         <Select value={groupBy} onValueChange={(v) => setGroupBy(v as GroupBy)}>
@@ -221,6 +248,7 @@ export function Board({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="created">Order: Created</SelectItem>
+            <SelectItem value="due">Order: Due date</SelectItem>
             <SelectItem value="priority">Order: Priority</SelectItem>
             <SelectItem value="title">Order: Title</SelectItem>
           </SelectContent>
@@ -259,7 +287,7 @@ export function Board({
         <span className="text-xs text-faint-foreground">{filtered.length} issues</span>
       </div>
 
-      {priorityFilter.length > 0 && (
+      {priorityFilter.length + dueFilter.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
           {priorityFilter.map((p) => (
             <Badge key={p} variant="indigo" className="gap-1">
@@ -269,7 +297,20 @@ export function Board({
               </button>
             </Badge>
           ))}
-          <button onClick={() => setPriorityFilter([])} className="text-xs text-faint-foreground hover:text-foreground">
+          {dueFilter.map((key) => (
+            <Badge key={key} variant="indigo" className="gap-1">
+              {DUE_FILTERS[key]}
+              <button onClick={() => toggleDue(key)} aria-label={`Remove filter ${DUE_FILTERS[key]}`} className="ml-0.5 hover:text-white">
+                <X className="h-3 w-3" />
+              </button>
+            </Badge>
+          ))}
+          <button
+            onClick={() => {
+              setPriorityFilter([]);
+              setDueFilter([]);
+            }}
+            className="text-xs text-faint-foreground hover:text-foreground">
             Clear
           </button>
         </div>

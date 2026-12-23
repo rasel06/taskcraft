@@ -1,6 +1,6 @@
-# Release checklist: CRUD permissions and login safety
+# Release checklist: CRUD permissions, login safety and due dates
 
-For whoever releases the `feat/login-safety-audit` branch, which includes `feat/permission-enforcement`, to production.
+For whoever releases the `feat/due-dates` branch, which includes `feat/permission-enforcement` and `feat/login-safety-audit`, to production.
 
 The new version ignores the old permission keys, so the database has to be prepared **before** the new app starts. The preparation only adds data, and the current app keeps working while you do it. People are only interrupted during step 6.
 
@@ -26,6 +26,7 @@ docker push "$NEW" && docker push "$NEW-tools"
 
 - [ ] A time is agreed with the team. Allow for a short interruption in step 6.
 - [ ] The team knows that anyone still using the starting password must choose a new one at their next sign-in, and that five wrong passwords lock an account for 15 minutes.
+- [ ] The team knows that people who linked Telegram get one message a day, from 9:00, listing their issues that are overdue, or due today or tomorrow. Nobody gets one until due dates are set.
 - [ ] Someone who knows the projects is available to review the plan in step 5.
 
 ## 1. Prepare the server
@@ -86,7 +87,8 @@ tools npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel p
 **Expect** only these:
 
 - on `Project`: `ADD COLUMN "creatorId" TEXT` and its foreign key
-- on `User`: `ADD COLUMN` for `failedLogins`, `lockedUntil` and `mustChangePassword`
+- on `User`: `ADD COLUMN` for `failedLogins`, `lockedUntil`, `mustChangePassword` and `dueRemindedOn`
+- on `Issue`: `ADD COLUMN "dueDate"` and its index
 - `CREATE TABLE "AuditEvent"` and its two indexes
 
 **Stop if there is any `DROP` or any other table**: production then differs from what this release was tested with.
@@ -185,6 +187,7 @@ In the browser:
 - [ ] **Member:** sees their own teams' projects and no others, can create an issue and comment, and has no Members, Audit Log or Roles link.
 - [ ] **Project lead who isn't the creator:** can edit the project, but has no "Danger zone" in its settings.
 - [ ] **Project creator:** has the "Danger zone". Don't delete anything to test it.
+- [ ] An issue can be given a due date, and its card shows the date.
 - [ ] An attachment uploaded before the release opens, and a new one can be uploaded.
 - [ ] Someone added to a team in step 5 can open their project.
 
