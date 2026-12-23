@@ -8,6 +8,7 @@ import { AccessDenied } from "@/components/shared/access-denied";
 import { Board } from "@/components/board/board";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { ProjectHeaderControls } from "@/components/project/project-header-controls";
+import { PublishProjectButton } from "@/components/project/publish-project-button";
 import { MilestonesPanel } from "@/components/project/milestones-panel";
 import { CreateIssueDialog } from "@/components/issue/create-issue-dialog";
 import { IssueDetailModal } from "@/components/issue/issue-detail-modal";
@@ -44,9 +45,9 @@ export default async function ProjectPage({
     return (
       <div className="flex flex-1 flex-col">
         <header className="border-b border-border px-5 py-3">
-          <h1 className="text-sm font-semibold text-foreground">{project.name}</h1>
+          <h1 className="text-sm font-semibold text-foreground">Project</h1>
         </header>
-        <AccessDenied message="This project belongs to a private team." />
+        <AccessDenied message="You don't have access to this project." />
       </div>
     );
   }
@@ -105,6 +106,7 @@ export default async function ProjectPage({
             <h1 className="text-sm font-semibold text-foreground">{project.name}</h1>
             {project.isDraft && <span className="rounded bg-accent px-1.5 py-0.5 text-[10px] text-muted-foreground">Draft</span>}
             <div className="ml-auto flex items-center gap-2">
+              {project.isDraft && canUpdate && <PublishProjectButton projectId={project.id} name={project.name} />}
               <Link
                 href={`/projects/${project.id}/settings`}
                 className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"

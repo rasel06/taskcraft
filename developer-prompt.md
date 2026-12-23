@@ -164,9 +164,7 @@ The sections above are the original build prompt. The live application has since
 - Settings has Profile, Notifications, Preferences, Security, Labels, Templates, SLAs, Statuses, Roles and Integrations. Members, Teams, Reports and Audit Log are pages of their own in the sidebar.
 
 ### Known gaps
-- Drafts: the New project dialog says a draft is visible only to its creator and members, but `project.read` ignores `isDraft`, so the whole team can open it. Nothing can publish a draft later, and drafts are missing from the Projects page and Roadmaps.
 - Private teams: `Team.isPrivate` only shows a lock. Access comes from membership and the role's `team.read` scope, for public teams too. The team forms still mention a "View all teams" permission that no longer exists.
-- Search is case-sensitive: `/api/search` uses `contains` without `mode: "insensitive"`, which PostgreSQL needs.
 - Issue titles can't be edited in the app, although `updateIssue` accepts them.
 
 ### Issue labels, templates and SLAs
@@ -246,6 +244,14 @@ The sections above are the original build prompt. The live application has since
 
 ### Project creation
 - Creating projects (including drafts) requires the `project.create` grant for the team, held by the built-in Admin role only by default. `createProject` checks it before anything else, and the sidebar "+ Project" button and the Projects page "New project" button are hidden for everyone else.
+
+### Draft projects
+- A draft can be opened by its creator, its lead, the members added to it, and roles whose scope is All. The rule is in `projectsInScope()` in `src/lib/policy.ts`, so it also covers its issues, comments, files, search, reports and Inbox entries.
+- Drafts are listed on the Projects page with a badge, and never on roadmaps. Whoever may edit one can publish it (`publishProject`); there is no way back.
+- `dispatchNotification()` keeps drafts out of the shared Slack channel and only tells people who are in the project. Issues in a draft can only be assigned to those people.
+
+### Search
+- `/api/search` ignores capital letters in issue titles, IDs and descriptions, and in project names. PostgreSQL needs `mode: "insensitive"` for this. The search window shows what the server returns and must not filter it again (`shouldFilter={false}`).
 
 ### Issue permissions
 - Creating issues needs `issue.create`: by default, any member of the project's team.

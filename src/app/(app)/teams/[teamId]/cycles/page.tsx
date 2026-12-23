@@ -75,7 +75,7 @@ export default async function TeamCyclesPage({ params }: { params: Promise<{ tea
   const user = await getCurrentUser();
   const allowed = await isAllowed(user, { action: "team.read", teamId });
   const [cycles, canCreate, canUpdate, canDelete] = await Promise.all([
-    allowed ? getTeamCycles(teamId) : [],
+    allowed ? getTeamCycles(teamId, user) : [],
     isAllowed(user, { action: "cycle.create", teamId }),
     // The same answer for every cycle in the team.
     prisma.team.count({ where: { id: teamId, AND: teamWhere(user, "cycle.update") } }),

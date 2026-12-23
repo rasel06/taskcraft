@@ -11,6 +11,7 @@ export async function GET(request: NextRequest) {
 
   const user = await getCurrentUser();
 
+  const matches = { contains: q, mode: "insensitive" as const };
   const readable = projectWhere(user, "project.read");
 
   if (q.length === 0 && !projectFilter && !teamFilter) {
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest) {
           AND: readable,
         },
         OR: q
-          ? [{ title: { contains: q } }, { id: { contains: q.toUpperCase() } }, { description: { contains: q } }]
+          ? [{ title: matches }, { id: matches }, { description: matches }]
           : undefined,
       },
       orderBy: { updatedAt: "desc" },
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest) {
       ? []
       : prisma.project.findMany({
           where: {
-            name: q ? { contains: q } : undefined,
+            name: q ? matches : undefined,
             AND: readable,
           },
           orderBy: { updatedAt: "desc" },

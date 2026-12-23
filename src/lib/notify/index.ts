@@ -2,6 +2,7 @@ import { sendTelegramMessage } from "@/lib/notify/telegram";
 import { sendSlackMessage } from "@/lib/notify/slack";
 import { logNotification } from "@/lib/notify/log";
 import type { NotifiableUser } from "@/lib/notify/recipients";
+import { prisma } from "@/lib/prisma";
 import { addToInbox, getMutes, type InboxEntry } from "@/lib/notify/inbox";
 
 export { projectRecipients, issueRecipients, teamRecipients, singleRecipient } from "@/lib/notify/recipients";
@@ -31,6 +32,17 @@ export interface NotifyContext {
   inboxOnly?: (string | null | undefined)[];
 }
 
+// Who may hear about a draft project, or null when it isn't a draft.
+async function draftAudience(projectId: string | undefined): Promise<Set<string> | null> {
+  if (!projectId) return null;
+  const project = await prisma.project.findUnique({
+    where: { id: projectId },
+    select: { isDraft: true, creatorId: true, leadId: true, members: { select: { userId: true } } },
+  });
+  if (!project?.isDraft) return null;
+  return new Set([project.leadId, ...project.members.map((m) => m.userId), ...(project.creatorId ? [project.creatorId] : [])]);
+}
+
 // Writes to everyone's Inbox, then sends to whichever chat channels are
 // configured, leaving out what people turned off. Never
 // throws - a Telegram/Slack outage must never fail the DB write that
@@ -42,7 +54,19 @@ export async function dispatchNotification(
   context: NotifyContext,
   options?: { skipSlack?: boolean; slackMentionOnly?: boolean },
 ) {
-  const inboxIds = [...new Set([...recipients.map((u) => u.id), ...(context.inboxOnly ?? [])])].filter((id): id is string => Boolean(id));
+  // The Slack channel is shared, so drafts are never posted there.
+  let audience: Set<string> | null;
+  try {
+    audience = await draftAudience(context.projectId);
+  } catch (err) {
+    console.error("[notify] could not check the project:", err);
+    return;
+  }
+  if (audience) recipients = recipients.filter((user) => audience.has(user.id));
+
+  const inboxIds = [...new Set([...recipients.map((u) => u.id), ...(context.inboxOnly ?? [])])].filter(
+    (id): id is string => Boolean(id) && (!audience || audience.has(id!)),
+  );
   let mutes: Awaited<ReturnType<typeof getMutes>>;
   try {
     mutes = await getMutes(inboxIds);
@@ -73,7 +97,7 @@ export async function dispatchNotification(
     }
   }
 
-  if (!options?.skipSlack) {
+  if (!options?.skipSlack && !audience) {
     const mentions = recipients.filter((u) => u.notifySlack && u.slackUserId).map((u) => `<@${u.slackUserId}>`);
     if (!options?.slackMentionOnly || mentions.length > 0) {
       const text = mentions.length ? `${mentions.join(" ")} ${message.slack}` : message.slack;

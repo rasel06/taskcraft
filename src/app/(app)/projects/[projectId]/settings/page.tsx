@@ -38,7 +38,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
   return (
     <div className="flex flex-1 flex-col overflow-y-auto">
       <header className="flex items-center gap-2 border-b border-border px-5 py-3">
-        <h1 className="text-sm font-semibold text-foreground">{project.name}</h1>
+        <h1 className="text-sm font-semibold text-foreground">{allowed ? project.name : "Project"}</h1>
         <span className="text-sm text-faint-foreground">Settings</span>
       </header>
       {!allowed ? (

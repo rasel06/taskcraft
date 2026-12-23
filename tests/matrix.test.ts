@@ -76,6 +76,8 @@ const cases: Record<string, [Row, (w: World) => Promise<unknown>]> = {
   "change a project's lead": [PROJECT_UPDATE, (w) => projects.updateProject(w.project, { leadId: ids.target })],
   "add a project member": [PROJECT_UPDATE, (w) => projects.addProjectMember(w.project, ids.M)],
   "remove a project member": [PROJECT_UPDATE, (w) => projects.removeProjectMember(w.project, ids.target)],
+  // A draft is closed to the rest of the team, whatever their role may do in it.
+  "publish a draft": [[NOBODY, "CL", "CL", ANYONE], (w) => projects.publishProject(w.draft)],
   // Only the creator deletes, whoever leads the project, unless the role says otherwise.
   "delete a project": [[NOBODY, "C", "C", ANYONE], (w) => projects.deleteProject(w.project)],
 
@@ -167,6 +169,9 @@ async function build() {
     },
     include: { issueStatuses: { orderBy: { position: "asc" } }, milestones: true, issues: { orderBy: { number: "asc" }, include: { comments: true } } },
   });
+  const draft = await prisma.project.create({
+    data: { name: `draft-${tag}`, teamId: team.id, creatorId: ids.C, leadId: ids.L, isDraft: true, members: { create: { userId: ids.L } } },
+  });
   const [cycle, role, projectStatus, preset, spare, label, template] = await Promise.all([
     prisma.cycle.create({ data: { teamId: team.id, number: 1, startDate: new Date(0), targetDate: new Date(1) } }),
     prisma.workspaceRole.create({ data: { name: `role-${tag}`, permissions: "" } }),
@@ -177,7 +182,7 @@ async function build() {
     prisma.issueTemplate.create({ data: { name: tag } }),
   ]);
   return {
-    team: team.id, project: project.id, milestone: project.milestones[0].id, cycle: cycle.id,
+    team: team.id, project: project.id, draft: draft.id, milestone: project.milestones[0].id, cycle: cycle.id,
     issue: project.issues[0].id, discussed: project.issues[1].id, comment: project.issues[0].comments[0].id,
     todo: project.issueStatuses[0].id, doing: project.issueStatuses[1].id,
     role: role.id, projectStatus: projectStatus.id, preset: preset.id, spare: spare.id, label: label.id, template: template.id, otherProjectStatus,

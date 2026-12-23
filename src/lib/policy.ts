@@ -46,7 +46,13 @@ function projectsInScope(user: PolicyUser, key: ActionKey): Prisma.ProjectWhereI
   // as deleting it, is the creator's alone unless the role grants a wider scope.
   const own: Prisma.ProjectWhereInput =
     key === "project.read" || key === "project.update" ? { OR: [{ creatorId: user.id }, { leadId: user.id }] } : { creatorId: user.id };
-  return scope === "own" ? own : { OR: [own, { team: { members: { some: { userId: user.id } } } }] };
+  if (scope === "own") return own;
+  // A draft is only for its creator, its lead and the members they added.
+  const inTeam: Prisma.ProjectWhereInput = {
+    team: { members: { some: { userId: user.id } } },
+    OR: [{ isDraft: false }, { members: { some: { userId: user.id } } }],
+  };
+  return { OR: [own, inTeam] };
 }
 
 // Acting on something always requires being able to see it too.

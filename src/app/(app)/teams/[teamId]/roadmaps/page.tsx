@@ -15,7 +15,7 @@ export default async function TeamRoadmapsPage({ params }: { params: Promise<{ t
   const user = await getCurrentUser();
   const allowed = await isAllowed(user, { action: "team.read", teamId });
   const [projects, statuses] = await Promise.all([
-    allowed ? getProjectsOverview(user, teamId) : Promise.resolve([]),
+    allowed ? getProjectsOverview(user, { teamId }) : Promise.resolve([]),
     getProjectStatuses(),
   ]);
 

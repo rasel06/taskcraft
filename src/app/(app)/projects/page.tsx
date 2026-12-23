@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 export default async function ProjectsPage() {
   const user = await getCurrentUser();
   const [projects, teams, users, statuses] = await Promise.all([
-    getProjectsOverview(user),
+    getProjectsOverview(user, { drafts: true }),
     getVisibleTeams(user),
     getAllUsers(),
     getProjectStatuses(),
@@ -39,7 +39,7 @@ export default async function ProjectsPage() {
       {projects.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-1 py-24 text-faint-foreground">
           <FolderKanban className="h-8 w-8" />
-          <p className="text-sm">No published projects yet</p>
+          <p className="text-sm">No projects yet</p>
         </div>
       ) : (
         <ProjectList

@@ -529,7 +529,7 @@ export function CreateProjectDrawer({
           ) : (
             <>
               <div className="flex items-center gap-3">
-                <span className="text-xs text-faint-foreground">Drafts are only visible to you and members you add</span>
+                <span className="text-xs text-faint-foreground">Only you, the lead, members you add and admins can see a draft</span>
                 <div className="flex items-center gap-2">
                   <Switch checked={createMore} onCheckedChange={setCreateMore} id="create-more" />
                   <Label htmlFor="create-more" className="cursor-pointer">

@@ -167,9 +167,9 @@ export async function getTeamIssues(teamId: string, user: AuthUser): Promise<Iss
   return toIssueViews(issues, user);
 }
 
-export async function getVisibleProjects(user: AuthUser, teamId?: string) {
+export async function getVisibleProjects(user: AuthUser, { teamId, drafts = false }: { teamId?: string; drafts?: boolean } = {}) {
   const projects = await prisma.project.findMany({
-    where: { teamId, isDraft: false, AND: projectWhere(user, "project.read") },
+    where: { teamId, isDraft: drafts ? undefined : false, AND: projectWhere(user, "project.read") },
     orderBy: { startDate: "asc" },
     include: {
       team: { select: { id: true, name: true, identifier: true, color: true, icon: true } },
@@ -183,9 +183,9 @@ export async function getVisibleProjects(user: AuthUser, teamId?: string) {
 
 export async function getProjectsOverview(
   user: AuthUser,
-  teamId?: string,
+  options?: { teamId?: string; drafts?: boolean },
 ): Promise<ProjectOverview[]> {
-  const projects = await getVisibleProjects(user, teamId);
+  const projects = await getVisibleProjects(user, options);
   const listed = { in: projects.map((p) => p.id) };
   const [editable, deletable] = await Promise.all(
     (["project.update", "project.delete"] as const).map(async (key) => {
@@ -265,11 +265,11 @@ export async function getVisibleTeams(user: AuthUser): Promise<TeamWithProjects[
     }));
 }
 
-export async function getTeamCycles(teamId: string): Promise<CycleOverview[]> {
+export async function getTeamCycles(teamId: string, user: AuthUser): Promise<CycleOverview[]> {
   const cycles = await prisma.cycle.findMany({
     where: { teamId },
     orderBy: { startDate: "desc" },
-    include: { issues: { select: { status: true, projectId: true } } },
+    include: { issues: { where: { project: projectWhere(user, "project.read") }, select: { status: true, projectId: true } } },
   });
   const isClosed = await getClosedIssueStatusLookup(cycles.flatMap((c) => c.issues.map((i) => i.projectId)));
   return cycles.map((c) => ({

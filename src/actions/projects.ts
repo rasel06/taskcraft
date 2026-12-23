@@ -12,6 +12,7 @@ import { pickFields } from "@/lib/utils";
 import { formatProjectChanges, type FieldChange } from "@/lib/notify/format";
 import {
   projectCreatedMessage,
+  projectPublishedMessage,
   projectStatusMessage,
   projectUpdatedMessage,
   memberAddedMessage,
@@ -144,6 +145,27 @@ export const createProject = reportErrors(async function (input: CreateProjectIn
   }
 
   return project;
+});
+
+// Opens a draft up to its whole team. There is no way back to a draft.
+export const publishProject = reportErrors(async function (projectId: string) {
+  const actor = await authorize({ action: "project.update", projectId });
+  const { count } = await prisma.project.updateMany({ where: { id: projectId, isDraft: true }, data: { isDraft: false } });
+  if (count === 0) throw new UserError("This project is already published");
+  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { name: true } });
+  revalidatePath("/", "layout");
+
+  const recipients = await projectRecipients(projectId);
+  await dispatchNotification(
+    recipients,
+    projectPublishedMessage({ projectName: project.name, actorName: actor.name, url: appUrl(`/projects/${projectId}`) }),
+    {
+      event: "project_published",
+      projectId,
+      actorId: actor.id,
+      inbox: () => ({ kind: "project", text: "published the project", subject: project.name, href: `/projects/${projectId}` }),
+    },
+  );
 });
 
 export const updateProjectStatus = reportErrors(async function (projectId: string, status: string) {

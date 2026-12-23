@@ -126,7 +126,8 @@ export function SearchModal({ teamIdentifiers, collapsed }: { teamIdentifiers: s
           </kbd>
         </button>
       )}
-      <CommandDialog open={open} onOpenChange={handleOpenChange}>
+      {/* The server already picked the matches; filtering again would compare them by record ID. */}
+      <CommandDialog open={open} onOpenChange={handleOpenChange} shouldFilter={false}>
         {activeChip && (
           <div className="flex items-center gap-1.5 border-b border-border px-3 pt-2">
             <span className="flex items-center gap-1 rounded bg-primary-soft-bg px-1.5 py-0.5 text-xs text-primary-soft-text">

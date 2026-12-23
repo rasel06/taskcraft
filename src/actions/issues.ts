@@ -175,15 +175,25 @@ export const uploadIssueAttachment = reportErrors(async function (
   };
 });
 
-// Assignees must be in the project's team, or they couldn't open the issue. Its
+// Assignees must be in the project's team, and in the project itself while it is a
+// draft, or they couldn't open the issue. Its
 // milestone and cycle must belong to the same project and team.
 async function assertIssueLinks(
   project: { id: string; teamId: string },
   links: { assigneeIds: string[]; milestoneId?: string | null; cycleId?: string | null },
 ) {
-  const [outside, milestone, cycle] = await Promise.all([
+  const [outside, notInDraft, milestone, cycle] = await Promise.all([
     prisma.user.findMany({
       where: { id: { in: links.assigneeIds }, teamMemberships: { none: { teamId: project.teamId } } },
+      select: { name: true },
+    }),
+    prisma.user.findMany({
+      where: {
+        id: { in: links.assigneeIds },
+        projectMemberships: { none: { projectId: project.id } },
+        projectsCreated: { none: { id: project.id } },
+        projectsLed: { none: { id: project.id } },
+      },
       select: { name: true },
     }),
     links.milestoneId ? prisma.milestone.count({ where: { id: links.milestoneId, projectId: project.id } }) : 1,
@@ -191,6 +201,9 @@ async function assertIssueLinks(
   ]);
   if (outside.length > 0) {
     throw new UserError(`Add ${outside.map((u) => u.name).join(", ")} to the project's team before assigning issues`);
+  }
+  if (notInDraft.length > 0 && (await prisma.project.count({ where: { id: project.id, isDraft: true } })) > 0) {
+    throw new UserError(`This project is a draft. Add ${notInDraft.map((u) => u.name).join(", ")} to the project before assigning issues`);
   }
   if (!milestone) throw new UserError("That milestone belongs to another project");
   if (!cycle) throw new UserError("That cycle belongs to another team");

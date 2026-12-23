@@ -57,6 +57,14 @@ export function projectCreatedMessage(opts: { projectName: string; actorName: st
   };
 }
 
+export function projectPublishedMessage(opts: { projectName: string; actorName: string; url: string }): RenderedMessage {
+  return {
+    color: ACTION_COLORS.create,
+    tg: composeTg({ emoji: "📁", title: "Project Published", entity: escapeHtml(opts.projectName), actorName: opts.actorName, url: opts.url }),
+    slack: composeSlack({ emoji: "📁", title: "Project Published", entity: escapeMrkdwn(opts.projectName), actorName: opts.actorName, url: opts.url }),
+  };
+}
+
 export function projectStatusMessage(opts: { projectName: string; actorName: string; from: string; to: string; url: string }): RenderedMessage {
   return {
     color: statusColor(opts.to),

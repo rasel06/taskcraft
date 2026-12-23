@@ -116,7 +116,7 @@ test("every server action refuses signed-out users and roles without grants", as
     addMilestone: [projectId, { name: "x" }], updateMilestone: [milestone.id, { name: "x" }], deleteMilestone: [milestone.id],
     createCycle: [{ teamId, ...dates }], updateCycle: [cycle.id, dates], deleteCycle: [cycle.id],
     createProject: [{ name: "x", teamId, leadId: ids.lead, memberIds: [], priority: "High", isDraft: true, milestones: [] }],
-    updateProject: [projectId, { status: "Active" }], updateProjectStatus: [projectId, "Active"], deleteProject: [projectId],
+    updateProject: [projectId, { status: "Active" }], updateProjectStatus: [projectId, "Active"], publishProject: [projectId], deleteProject: [projectId],
     addProjectMember: [projectId, ids.member], removeProjectMember: [projectId, ids.member],
     createTeam: [{ name: "x", identifier: "XX", timezone: "x", isPrivate: false, icon: "x", color: "x" }],
     updateTeam: [teamId, { name: "x" }], addTeamMember: [teamId, ids.outsider], removeTeamMember: [teamId, ids.member],
