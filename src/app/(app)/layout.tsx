@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
-import { getCurrentUser, manageableIssueStatusProjectIds } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
 import { getVisibleTeams, getAllUsers, getIssueStatusesByProject, getIssueStatusPresets } from "@/lib/data";
-import { can } from "@/lib/permissions";
+import { hasGrant } from "@/lib/policy";
 import { Sidebar } from "@/components/layout/sidebar";
 import { IssueStatusesProvider } from "@/components/shared/issue-statuses-context";
 
@@ -11,12 +11,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const [users, teams] = await Promise.all([getAllUsers(), getVisibleTeams(currentUser)]);
   const visibleProjectIds = teams.flatMap((t) => t.projects.map((p) => p.id));
-  const canCreateProjects = can(currentUser, "create_projects");
-  const [issueStatusesByProject, manageableProjectIds, issueStatusPresets] = await Promise.all([
+  const canCreateProjects = hasGrant(currentUser, "project.create");
+  const [issueStatusesByProject, issueStatusPresets] = await Promise.all([
     getIssueStatusesByProject(visibleProjectIds),
-    manageableIssueStatusProjectIds(visibleProjectIds, currentUser),
     canCreateProjects ? getIssueStatusPresets() : Promise.resolve([]),
   ]);
+
+  const manageableProjectIds = hasGrant(currentUser, "issue_status.update") ? visibleProjectIds : [];
 
   const safeCurrentUser = {
     id: currentUser.id,
@@ -27,8 +28,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   };
 
   const permissions = {
-    canManageMembers: can(currentUser, "manage_members"),
-    canViewAuditLog: can(currentUser, "view_audit_log"),
+    canManageMembers: hasGrant(currentUser, "member.read"),
+    canViewAuditLog: hasGrant(currentUser, "audit_log.read"),
     canCreateProjects,
   };
 

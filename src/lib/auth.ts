@@ -2,8 +2,7 @@ import { cookies } from "next/headers";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
-import { can } from "@/lib/permissions";
-import { isAllowed, type AccessRequest } from "@/lib/policy";
+import { hasGrant, isAllowed, type AccessRequest } from "@/lib/policy";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
@@ -93,19 +92,6 @@ export async function getCurrentUser() {
   return session.user;
 }
 
-export async function isTeamMember(teamId: string, userId: string) {
-  const membership = await prisma.teamMember.findUnique({
-    where: {
-      teamId_userId: {
-        teamId,
-        userId,
-      },
-    },
-  });
-
-  return !!membership;
-}
-
 type AuthUser = {
   id: string;
   role?: {
@@ -113,19 +99,8 @@ type AuthUser = {
   } | null;
 } | null;
 
-export async function requirePermission(key: Parameters<typeof can>[1]) {
-  const user = await getCurrentUser();
-
-  if (!user || !can(user, key)) {
-    throw new Error("You don't have permission to do this");
-  }
-
-  return user;
-}
-
-// Guard for the grant-based permissions in src/lib/grants.ts. Actions move over
-// from requirePermission() and the require*Manage() helpers once every role has
-// been given grants; until then nothing calls it.
+// The guard for every Server Action: returns the signed-in user when their role
+// allows the request (see src/lib/policy.ts), and throws otherwise.
 export async function authorize(request: AccessRequest) {
   const user = await getCurrentUser();
 
@@ -136,144 +111,26 @@ export async function authorize(request: AccessRequest) {
   return user;
 }
 
-export async function canAccessTeam(teamId: string, user: AuthUser) {
-  if (!user) {
-    return false;
-  }
-
-  if (can(user, "view_all_teams")) {
-    return true;
-  }
-
-  return isTeamMember(teamId, user.id);
-}
-
-// Workspace admins (manage_teams permission) can manage any team;
-// everyone else can only manage a team they actually belong to.
-export async function canManageTeam(teamId: string, user: AuthUser) {
-  if (!user) {
-    return false;
-  }
-
-  if (can(user, "manage_teams")) {
-    return true;
-  }
-
-  return isTeamMember(teamId, user.id);
-}
-
-export async function requireTeamManage(teamId: string) {
-  const user = await getCurrentUser();
-
-  if (!user || !(await canManageTeam(teamId, user))) {
-    throw new Error("You don't have permission to manage this team");
-  }
-
-  return user;
-}
-
-export async function canAccessProject(projectId: string, user: AuthUser) {
-  if (!user) {
-    return false;
-  }
-
-  if (can(user, "view_all_teams") || can(user, "view_all_projects")) {
-    return true;
-  }
-
-  return isProjectMember(projectId, user.id);
-}
-
-export async function isProjectMember(projectId: string, userId: string) {
-  const membership = await prisma.projectMember.findUnique({
-    where: {
-      projectId_userId: {
-        projectId,
-        userId,
-      },
-    },
-  });
-
-  return !!membership;
-}
-
-// Workspace admins (manage_teams permission) can manage any project;
-// everyone else can only manage a project they actually belong to.
-export async function canManageProject(projectId: string, user: AuthUser) {
-  if (!user) {
-    return false;
-  }
-
-  if (can(user, "manage_teams")) {
-    return true;
-  }
-
-  return isProjectMember(projectId, user.id);
-}
-
-export async function requireProjectManage(projectId: string) {
-  const user = await getCurrentUser();
-
-  if (!user || !(await canManageProject(projectId, user))) {
-    throw new Error("You don't have permission to manage this project");
-  }
-
-  return user;
-}
-
-// Issue workflows (the preset library and each project's chosen statuses) are
-// managed only by users whose role has "manage_issue_statuses" (the Admin role).
-export async function canManageIssueStatuses(_projectId: string, user: AuthUser) {
-  return can(user, "manage_issue_statuses");
-}
-
-// Project ids (among `projectIds`) whose issue workflow `user` can manage.
-export async function manageableIssueStatusProjectIds(projectIds: string[], user: AuthUser): Promise<string[]> {
-  return can(user, "manage_issue_statuses") ? projectIds : [];
-}
-
 export interface IssueEditAccess {
   canEdit: boolean;
   reason: string | null;
 }
 
-// Who may edit an issue:
-// - a workspace admin (manage_teams permission, same marker as canManageProject),
-// - the project's lead or the leader of the project's team,
-// - the issue's creator, but only until someone else has posted in its discussion.
+// "issue.update", with an explanation to show when it is denied.
 export async function getIssueEditAccess(issueId: string, user: AuthUser): Promise<IssueEditAccess> {
   if (!user) return { canEdit: false, reason: "Not signed in" };
+  if (await isAllowed(user, { action: "issue.update", issueId })) return { canEdit: true, reason: null };
 
-  const issue = await prisma.issue.findUnique({
-    where: { id: issueId },
-    select: { creatorId: true, project: { select: { leadId: true, team: { select: { leadId: true } } } } },
-  });
+  const issue = await prisma.issue.findUnique({ where: { id: issueId }, select: { creatorId: true } });
   if (!issue) return { canEdit: false, reason: "Issue not found" };
-
-  if (can(user, "manage_teams")) return { canEdit: true, reason: null };
-  if (issue.project.leadId === user.id || issue.project.team.leadId === user.id) return { canEdit: true, reason: null };
-
-  if (issue.creatorId && issue.creatorId === user.id) {
-    // Comments from anyone other than the creator (including deleted users) lock it.
-    const othersInDiscussion = await prisma.issueComment.count({
-      where: { issueId, OR: [{ userId: { not: user.id } }, { userId: null }] },
-    });
-    if (othersInDiscussion === 0) return { canEdit: true, reason: null };
+  if (issue.creatorId === user.id && hasGrant(user, "issue.update")) {
     return {
       canEdit: false,
       reason: "The discussion has started, so only the project/team lead or an admin can edit this issue now.",
     };
   }
-
   return {
     canEdit: false,
     reason: "Only the issue's creator (before others join the discussion), the project/team lead or an admin can edit this issue.",
   };
-}
-
-export async function requireIssueEdit(issueId: string) {
-  const user = await getCurrentUser();
-  const access = await getIssueEditAccess(issueId, user);
-  if (!access.canEdit) throw new Error(access.reason ?? "You can't edit this issue");
-  return user;
 }

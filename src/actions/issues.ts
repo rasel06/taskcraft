@@ -8,12 +8,12 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 
 import {
+  authorize,
   getCurrentUser,
-  requirePermission,
-  canAccessProject,
-  canManageTeam,
   getIssueEditAccess,
 } from "@/lib/auth";
+
+import { hasGrant, isAllowed } from "@/lib/policy";
 
 import {
   isAllowedAttachment,
@@ -109,7 +109,13 @@ export async function uploadIssueAttachment(
     throw new Error("Not signed in");
   }
 
-  if (!(await canAccessProject(projectId, user))) {
+  // Used both for new issues and for adding files to existing ones; saving the
+  // issue then checks the exact permission.
+  const mayAttach =
+    (await isAllowed(user, { action: "issue.create", projectId })) ||
+    (hasGrant(user, "issue.update") && (await isAllowed(user, { action: "project.read", projectId })));
+
+  if (!mayAttach) {
     throw new Error("You don't have access to this project");
   }
 
@@ -156,6 +162,27 @@ export async function uploadIssueAttachment(
   };
 }
 
+// Assignees must be in the project's team, or they couldn't open the issue. Its
+// milestone and cycle must belong to the same project and team.
+async function assertIssueLinks(
+  project: { id: string; teamId: string },
+  links: { assigneeIds: string[]; milestoneId?: string | null; cycleId?: string | null },
+) {
+  const [outside, milestone, cycle] = await Promise.all([
+    prisma.user.findMany({
+      where: { id: { in: links.assigneeIds }, teamMemberships: { none: { teamId: project.teamId } } },
+      select: { name: true },
+    }),
+    links.milestoneId ? prisma.milestone.count({ where: { id: links.milestoneId, projectId: project.id } }) : 1,
+    links.cycleId ? prisma.cycle.count({ where: { id: links.cycleId, teamId: project.teamId } }) : 1,
+  ]);
+  if (outside.length > 0) {
+    throw new Error(`Add ${outside.map((u) => u.name).join(", ")} to the project's team before assigning issues`);
+  }
+  if (!milestone) throw new Error("That milestone belongs to another project");
+  if (!cycle) throw new Error("That cycle belongs to another team");
+}
+
 export async function createIssue(input: CreateIssueInput) {
   const title = input.title.trim();
 
@@ -185,11 +212,11 @@ export async function createIssue(input: CreateIssueInput) {
     throw new Error("Project not found");
   }
 
-  // Any member of the project (or anyone who can see
-  // all projects) may create issues in it.
-  if (!(await canAccessProject(project.id, user))) {
-    throw new Error("You don't have access to this project");
+  if (!(await isAllowed(user, { action: "issue.create", projectId: project.id }))) {
+    throw new Error("You don't have permission to create issues in this project");
   }
+
+  await assertIssueLinks(project, { assigneeIds, milestoneId: input.milestoneId, cycleId: input.cycleId });
 
   await assertUnclaimedUploads("issues", sanitizeAttachments(input.attachments).map((a) => a.url));
 
@@ -381,11 +408,19 @@ export async function updateIssue(
 
   if (!access.canEdit) {
     // Cycle planning (moving issues in/out
-    // of a cycle) stays with whoever manages
-    // the team.
+    // of a cycle) is open to whoever may
+    // edit that cycle.
     const cycleOnly = Object.keys(input).every((key) => key === "cycleId");
 
-    if (!(cycleOnly && (await canManageTeam(before.project.teamId, user)))) {
+    const cycleId = input.cycleId ?? before.cycleId;
+
+    const mayPlan =
+      cycleOnly &&
+      !!cycleId &&
+      (await isAllowed(user, { action: "cycle.update", cycleId })) &&
+      (await isAllowed(user, { action: "project.read", projectId: before.projectId }));
+
+    if (!mayPlan) {
       throw new Error(access.reason ?? "You can't edit this issue");
     }
   }
@@ -395,6 +430,17 @@ export async function updateIssue(
   }
 
   const { labels, assigneeIds, attachments, ...rest } = input;
+
+  const alreadyAssigned = new Set(before.assignees.map((a) => a.userId));
+
+  await assertIssueLinks(
+    { id: before.projectId, teamId: before.project.teamId },
+    {
+      assigneeIds: (assigneeIds ?? []).filter((id) => !alreadyAssigned.has(id)),
+      milestoneId: input.milestoneId,
+      cycleId: input.cycleId,
+    },
+  );
 
   if (attachments !== undefined) {
     // Files already on this issue may stay; newly added ones must be unused.
@@ -616,7 +662,7 @@ export async function updateIssue(
 }
 
 export async function deleteIssue(issueId: string) {
-  await requirePermission("delete_issues");
+  await authorize({ action: "issue.delete", issueId });
 
   /*
    * Capture attachment paths before deleting
@@ -762,7 +808,7 @@ export async function getIssueTimeline(
     throw new Error("Issue not found");
   }
 
-  if (!(await canAccessProject(issue.projectId, user))) {
+  if (!(await isAllowed(user, { action: "project.read", projectId: issue.projectId }))) {
     throw new Error("You don't have access to this issue");
   }
 

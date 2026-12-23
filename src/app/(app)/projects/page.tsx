@@ -1,6 +1,6 @@
 import { FolderKanban, Plus } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
-import { can } from "@/lib/permissions";
+import { hasGrant } from "@/lib/policy";
 import { getProjectsOverview, getVisibleTeams, getAllUsers, getProjectStatuses, getIssueStatusPresets } from "@/lib/data";
 import { ProjectList } from "@/components/project/project-list";
 import { CreateProjectDrawer } from "@/components/project/create-project-drawer";
@@ -14,7 +14,7 @@ export default async function ProjectsPage() {
     getAllUsers(),
     getProjectStatuses(),
   ]);
-  const canCreate = can(user, "create_projects");
+  const canCreate = hasGrant(user, "project.create");
   const issueStatusPresets = await getIssueStatusPresets();
 
   return (
@@ -50,7 +50,6 @@ export default async function ProjectsPage() {
           users={users}
           issueStatusPresets={issueStatusPresets}
           currentUserId={user?.id ?? ""}
-          canDelete={canCreate}
         />
       )}
     </div>

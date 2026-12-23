@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { requireProjectManage, getCurrentUser, requirePermission } from "@/lib/auth";
+import { authorize } from "@/lib/auth";
 import { dispatchNotification, projectRecipients, appUrl } from "@/lib/notify";
 import { getProjectStatuses, getIssueStatusPresets, workflowRowsFromPresets } from "@/lib/data";
 import { parseIssueAttachments } from "@/lib/attachments";
@@ -62,12 +62,11 @@ export interface CreateProjectInput {
 }
 
 export async function createProject(input: CreateProjectInput) {
-  // Only roles with "create_projects" (the seeded Admin) may create projects.
-  const actor = await requirePermission("create_projects");
   const name = input.name.trim();
   if (!name) throw new Error("Project name is required");
   if (!input.teamId) throw new Error("Team is required");
   if (!input.leadId) throw new Error("Project lead is required");
+  const actor = await authorize({ action: "project.create", teamId: input.teamId });
 
   await assertInTeam(input.teamId, [input.leadId, ...input.memberIds]);
 
@@ -141,7 +140,7 @@ export async function createProject(input: CreateProjectInput) {
 }
 
 export async function updateProjectStatus(projectId: string, status: string) {
-  const actor = await requireProjectManage(projectId);
+  const actor = await authorize({ action: "project.update", projectId });
   await assertValidProjectStatus(status);
   const before = await prisma.project.findUnique({ where: { id: projectId }, select: { status: true, name: true } });
   const project = await prisma.project.update({ where: { id: projectId }, data: { status } });
@@ -154,7 +153,7 @@ export async function updateProjectStatus(projectId: string, status: string) {
         recipients,
         projectStatusMessage({
           projectName: project.name,
-          actorName: actor?.name ?? "someone",
+          actorName: actor.name,
           from: before.status,
           to: status,
           url: appUrl(`/projects/${projectId}`),
@@ -181,7 +180,7 @@ export async function updateProject(
     targetDate: string | null;
   }>,
 ) {
-  const actor = await requireProjectManage(projectId);
+  const actor = await authorize({ action: "project.update", projectId });
   input = pickFields(input, PROJECT_TRACKED_FIELDS);
   const before = await prisma.project.findUnique({ where: { id: projectId } });
   if (!before) throw new Error("Project not found");
@@ -242,7 +241,7 @@ export async function updateProject(
         recipients,
         projectUpdatedMessage({
           projectName: project.name,
-          actorName: actor?.name ?? "someone",
+          actorName: actor.name,
           changeText,
           url: appUrl(`/projects/${projectId}`),
         }),
@@ -255,8 +254,7 @@ export async function updateProject(
 }
 
 export async function addProjectMember(projectId: string, userId: string) {
-  await requireProjectManage(projectId);
-  const actor = await getCurrentUser();
+  const actor = await authorize({ action: "project.update", projectId });
   const [project, addedUser] = await Promise.all([
     prisma.project.findUnique({ where: { id: projectId }, select: { name: true, teamId: true } }),
     prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
@@ -278,7 +276,7 @@ export async function addProjectMember(projectId: string, userId: string) {
         memberAddedMessage({
           memberName: addedUser?.name ?? "Someone",
           projectName: project.name,
-          actorName: actor?.name ?? "someone",
+          actorName: actor.name,
           url: appUrl(`/projects/${projectId}/settings`),
         }),
         { event: "project_member_added", projectId },
@@ -290,8 +288,7 @@ export async function addProjectMember(projectId: string, userId: string) {
 }
 
 export async function removeProjectMember(projectId: string, userId: string) {
-  await requireProjectManage(projectId);
-  const actor = await getCurrentUser();
+  const actor = await authorize({ action: "project.update", projectId });
   if (actor?.id === userId) throw new Error("You can't remove yourself from a project.");
   const project = await prisma.project.findUnique({ where: { id: projectId }, select: { leadId: true, name: true } });
   if (project?.leadId === userId) throw new Error("Can't remove the project lead. Assign a new lead first.");
@@ -308,7 +305,7 @@ export async function removeProjectMember(projectId: string, userId: string) {
       memberRemovedMessage({
         memberName: removedUser?.name ?? "A member",
         projectName: project.name,
-        actorName: actor?.name ?? "someone",
+        actorName: actor.name,
         url: appUrl(`/projects/${projectId}/settings`),
       }),
       { event: "project_member_removed", projectId },
@@ -319,9 +316,8 @@ export async function removeProjectMember(projectId: string, userId: string) {
 /**
  * Permanently delete a project and everything under it.
  *
- * Permission: only roles that can create projects (the seeded Admin) may
- * delete one — a plain project member must not be able to wipe a whole
- * project's history.
+ * Permission: the project's creator, or a role that may delete more widely.
+ * Leading a project is not enough on its own.
  *
  * Dependencies: issues, milestones, members and the issue-workflow rows are
  * removed by the database (onDelete: Cascade). The only things the cascade
@@ -329,7 +325,7 @@ export async function removeProjectMember(projectId: string, userId: string) {
  * before the delete and removed afterwards to avoid orphaning them.
  */
 export async function deleteProject(projectId: string) {
-  await requirePermission("create_projects");
+  await authorize({ action: "project.delete", projectId });
 
   const project = await prisma.project.findUnique({
     where: { id: projectId },

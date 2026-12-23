@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
-import { can } from "@/lib/permissions";
+import { hasGrant } from "@/lib/policy";
 import {
   getVisibleTeams,
   getProjectStatuses,
@@ -30,7 +30,7 @@ export default async function ProjectStatusesPage({
 }) {
   const [{ tab: tabParam, project: requested }, currentUser] = await Promise.all([searchParams, getCurrentUser()]);
   const tab: Tab = TABS.some((t) => t.key === tabParam) ? (tabParam as Tab) : "workflows";
-  const canManageIssue = can(currentUser, "manage_issue_statuses");
+  const canManageIssue = hasGrant(currentUser, "issue_status.update");
 
   return (
     <div className="flex flex-col gap-5">
@@ -62,7 +62,7 @@ export default async function ProjectStatusesPage({
 
       {tab === "workflows" && <WorkflowsTab requested={requested} canManage={canManageIssue} user={currentUser} />}
       {tab === "presets" && <PresetsTab canManage={canManageIssue} />}
-      {tab === "lifecycle" && <LifecycleTab canManage={can(currentUser, "manage_project_statuses")} />}
+      {tab === "lifecycle" && <LifecycleTab canManage={hasGrant(currentUser, "project_status.update")} />}
     </div>
   );
 }

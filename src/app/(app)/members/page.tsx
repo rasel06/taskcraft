@@ -1,7 +1,7 @@
 import { Users } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
-import { can } from "@/lib/permissions";
+import { hasGrant } from "@/lib/policy";
 import { getWorkspaceRoles } from "@/lib/data";
 import { AccessDenied } from "@/components/shared/access-denied";
 import { InviteMemberDialog } from "@/components/settings/invite-member-dialog";
@@ -9,7 +9,7 @@ import { MembersTable } from "@/components/settings/members-table";
 
 export default async function MembersPage() {
   const currentUser = await getCurrentUser();
-  if (!can(currentUser, "manage_members")) {
+  if (!hasGrant(currentUser, "member.read")) {
     return (
       <div className="flex flex-1 flex-col overflow-hidden">
         <header className="flex items-center gap-2 border-b border-border px-5 py-3">

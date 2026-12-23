@@ -49,6 +49,8 @@ after(async () => {
 // Who "own" covers, by what the action is checked against.
 function owners(action: ActionKey): Person[] {
   if (/^(team|cycle)\.|^project\.create$/.test(action)) return ["teamLead"];
+  // Leading a project allows editing it, but not deleting it.
+  if (action === "project.read" || action === "project.update") return ["creator", "projectLead"];
   if (/^(project|milestone)\.|^(issue|comment)\.create$/.test(action)) return ["creator"];
   if (action.startsWith("issue.")) return ["author", "teamLead", "projectLead"];
   return ["author"];

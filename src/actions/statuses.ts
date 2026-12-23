@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requirePermission, getCurrentUser, canManageIssueStatuses } from "@/lib/auth";
+import { authorize } from "@/lib/auth";
 import { isHexColor, isProjectStatusCategory, type StatusKind } from "@/lib/project-status";
 import type { Prisma } from "@prisma/client";
 
@@ -55,17 +55,19 @@ function countOwners(scope: Scope, name: string) {
   return prisma.project.count({ where: { status: name } });
 }
 
-async function authorize(kind: string, projectId?: string | null): Promise<Scope> {
+async function authorizeStatus(
+  action: "create" | "update" | "delete",
+  kind: string,
+  projectId?: string | null,
+): Promise<Scope> {
   assertKind(kind);
   if (kind === "project") {
-    await requirePermission("manage_project_statuses");
+    await authorize({ action: `project_status.${action}` });
     return { kind, projectId: null };
   }
   if (!projectId) throw new Error("Project is required");
-  const user = await getCurrentUser();
-  if (!(await canManageIssueStatuses(projectId, user))) {
-    throw new Error("Only an admin or this project's lead/admin can manage its statuses");
-  }
+  await authorize({ action: `issue_status.${action}` });
+  await authorize({ action: "project.read", projectId });
   return { kind, projectId };
 }
 
@@ -102,7 +104,7 @@ export async function createStatus(kindArg: StatusKind, input: StatusInput, proj
   // Issue statuses come from the preset library (issue-status-presets.ts);
   // names, colors and categories are edited there, not per project.
   if (kindArg === "issue") throw new Error("Issue statuses are managed from the status presets");
-  const scope = await authorize(kindArg, projectId);
+  const scope = await authorizeStatus("create", kindArg, projectId);
   const data = validate(input);
   await assertNameFree(scope, data.name);
 
@@ -122,7 +124,7 @@ export async function updateStatus(kindArg: StatusKind, id: string, input: Statu
   // Issue statuses come from the preset library (issue-status-presets.ts);
   // names, colors and categories are edited there, not per project.
   if (kindArg === "issue") throw new Error("Issue statuses are managed from the status presets");
-  const scope = await authorize(kindArg, projectId);
+  const scope = await authorizeStatus("update", kindArg, projectId);
   const data = validate(input);
   const before = await findInScope(scope, id);
   await assertNameFree(scope, data.name, id);
@@ -137,7 +139,7 @@ export async function updateStatus(kindArg: StatusKind, id: string, input: Statu
 }
 
 export async function setDefaultStatus(kindArg: StatusKind, id: string, projectId?: string | null) {
-  const scope = await authorize(kindArg, projectId);
+  const scope = await authorizeStatus("update", kindArg, projectId);
   await findInScope(scope, id);
 
   await prisma.$transaction(async (tx) => {
@@ -148,7 +150,7 @@ export async function setDefaultStatus(kindArg: StatusKind, id: string, projectI
 }
 
 export async function reorderStatuses(kindArg: StatusKind, orderedIds: string[], projectId?: string | null) {
-  const scope = await authorize(kindArg, projectId);
+  const scope = await authorizeStatus("update", kindArg, projectId);
   const existing = await statusTable(scope.kind).findMany({ where: scopeWhere(scope), select: { id: true } });
   const known = new Set(existing.map((s) => s.id));
   if (orderedIds.length !== known.size || !orderedIds.every((id) => known.has(id))) {
@@ -171,7 +173,7 @@ export async function deleteStatus(
   replacementId?: string | null,
   projectId?: string | null,
 ) {
-  const scope = await authorize(kindArg, projectId);
+  const scope = await authorizeStatus("delete", kindArg, projectId);
   const target = await findInScope(scope, id);
   if (target.isDefault) throw new Error("Make another status the default before deleting this one");
 

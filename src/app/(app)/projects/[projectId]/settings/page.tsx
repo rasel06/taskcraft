@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser, canAccessProject, canManageProject } from "@/lib/auth";
-import { can } from "@/lib/permissions";
+import { getCurrentUser } from "@/lib/auth";
+import { hasGrant, isAllowed } from "@/lib/policy";
 import { getAllUsers, getIssueStatuses, getIssueStatusPresets, getIssueStatusUsage } from "@/lib/data";
 import { ProjectWorkflowEditor } from "@/components/settings/issue-workflow";
 import { AccessDenied } from "@/components/shared/access-denied";
@@ -26,9 +26,11 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
   if (!project) notFound();
 
   const user = await getCurrentUser();
-  const allowed = await canAccessProject(projectId, user);
-  const canManage = await canManageProject(projectId, user);
-  const canDelete = can(user, "create_projects");
+  const [allowed, canManage, canDelete] = await Promise.all([
+    isAllowed(user, { action: "project.read", projectId }),
+    isAllowed(user, { action: "project.update", projectId }),
+    isAllowed(user, { action: "project.delete", projectId }),
+  ]);
   const [issueStatuses, presets, statusUsage] = allowed
     ? await Promise.all([getIssueStatuses(projectId), getIssueStatusPresets(), getIssueStatusUsage(projectId)])
     : [[], [], {}];
@@ -72,7 +74,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
               statuses={issueStatuses}
               presets={presets}
               usage={statusUsage}
-              canManage={can(user, "manage_issue_statuses")}
+              canManage={hasGrant(user, "issue_status.update")}
             />
           </section>
           {canDelete && (

@@ -1,5 +1,6 @@
 import { getCurrentUser } from "@/lib/auth";
-import { can, PERMISSIONS } from "@/lib/permissions";
+import { hasGrant } from "@/lib/policy";
+import { PERMISSIONS } from "@/lib/permissions";
 import { getWorkspaceRoles } from "@/lib/data";
 import { AccessDenied } from "@/components/shared/access-denied";
 import { RoleFormDialog } from "@/components/settings/role-form-dialog";
@@ -9,7 +10,7 @@ const PERMISSION_LABEL: Record<string, string> = Object.fromEntries(PERMISSIONS.
 
 export default async function RolesPage() {
   const currentUser = await getCurrentUser();
-  if (!can(currentUser, "manage_roles")) {
+  if (!hasGrant(currentUser, "role.read")) {
     return (
       <div className="flex flex-col gap-4">
         <h1 className="text-sm font-semibold text-foreground">Roles</h1>

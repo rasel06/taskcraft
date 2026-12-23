@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser, canAccessTeam } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
+import { isAllowed } from "@/lib/policy";
 import { getTeamCycles } from "@/lib/data";
 import { AccessDenied } from "@/components/shared/access-denied";
 import { CycleFormDialog } from "@/components/team/cycle-form-dialog";
@@ -58,7 +59,7 @@ export default async function TeamCyclesPage({ params }: { params: Promise<{ tea
   if (!team) notFound();
 
   const user = await getCurrentUser();
-  const allowed = await canAccessTeam(teamId, user);
+  const allowed = await isAllowed(user, { action: "team.read", teamId });
   const cycles = allowed ? await getTeamCycles(teamId) : [];
 
   return (

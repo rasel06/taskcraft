@@ -2,21 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requirePermission, hashPassword, destroyAllSessionsForUser } from "@/lib/auth";
-import { holdsAllPermissions, parsePermissions } from "@/lib/permissions";
+import { authorize, hashPassword, destroyAllSessionsForUser } from "@/lib/auth";
+import { coversGrants, parseGrants } from "@/lib/grants";
 
-async function requireManageMembers() {
-  return requirePermission("manage_members");
-}
-
-type Actor = Awaited<ReturnType<typeof requireManageMembers>>;
+type Actor = Awaited<ReturnType<typeof authorize>>;
 
 // Nobody may hand out a role that carries permissions they don't hold themselves.
 async function assertCanAssignRole(actor: Actor, roleId: string | null) {
   if (!roleId) return;
   const role = await prisma.workspaceRole.findUnique({ where: { id: roleId }, select: { permissions: true } });
   if (!role) throw new Error("Role not found");
-  if (!holdsAllPermissions(actor, role.permissions)) {
+  if (!coversGrants(parseGrants(actor.role?.permissions), parseGrants(role.permissions))) {
     throw new Error("You can't assign a role with more permissions than your own");
   }
 }
@@ -25,21 +21,25 @@ async function assertCanAssignRole(actor: Actor, roleId: string | null) {
 async function assertCanManageMember(actor: Actor, userId: string) {
   const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: { select: { permissions: true } } } });
   if (!target) throw new Error("Member not found");
-  if (!holdsAllPermissions(actor, target.role?.permissions)) {
+  if (!coversGrants(parseGrants(actor.role?.permissions), parseGrants(target.role?.permissions))) {
     throw new Error("You can't manage a member who has more permissions than you");
   }
 }
 
-async function hasOtherMemberManager(excludeUserId: string) {
-  const roles = await prisma.workspaceRole.findMany({ select: { id: true, permissions: true } });
-  const managerRoleIds = roles.filter((r) => parsePermissions(r.permissions).includes("manage_members")).map((r) => r.id);
-  if (managerRoleIds.length === 0) return false;
-  const count = await prisma.user.count({ where: { roleId: { in: managerRoleIds }, id: { not: excludeUserId } } });
-  return count > 0;
+// Someone who can fix anyone's access. The workspace must never run out of them.
+function isAccessManager(permissions: string | null | undefined) {
+  return coversGrants(parseGrants(permissions), { "member.update": "all", "role.update": "all" });
+}
+
+async function assertAccessManagerRemains(userId: string, nextPermissions: string | null | undefined) {
+  if (isAccessManager(nextPermissions)) return;
+  const users = await prisma.user.findMany({ select: { id: true, role: { select: { permissions: true } } } });
+  const isLast = users.every((u) => (u.id === userId) === isAccessManager(u.role?.permissions));
+  if (isLast) throw new Error("They're the only member who can manage members and roles. Give someone else that access first");
 }
 
 export async function listMembers() {
-  await requireManageMembers();
+  await authorize({ action: "member.read" });
   return prisma.user.findMany({
     orderBy: { createdAt: "asc" },
     include: { teamMemberships: { include: { team: true } }, role: true },
@@ -73,7 +73,7 @@ export async function createMember(input: {
   password: string;
   roleId: string | null;
 }) {
-  const actor = await requireManageMembers();
+  const actor = await authorize({ action: "member.create" });
   await assertCanAssignRole(actor, input.roleId);
 
   const name = input.name.trim();
@@ -104,7 +104,7 @@ export async function updateMember(
   userId: string,
   input: { name: string; email: string; bankId: string; fileNumber: string; mobile: string; roleId: string | null },
 ) {
-  const admin = await requireManageMembers();
+  const admin = await authorize({ action: "member.update" });
   await assertCanManageMember(admin, userId);
   await assertCanAssignRole(admin, input.roleId);
 
@@ -118,13 +118,8 @@ export async function updateMember(
   }
   if (!EMAIL_RE.test(email)) throw new Error("Enter a valid email address");
 
-  if (userId === admin.id) {
-    const newRole = input.roleId ? await prisma.workspaceRole.findUnique({ where: { id: input.roleId } }) : null;
-    const keepsManageMembers = newRole ? parsePermissions(newRole.permissions).includes("manage_members") : false;
-    if (!keepsManageMembers && !(await hasOtherMemberManager(userId))) {
-      throw new Error("You're the only member who can manage members — assign that role to someone else first");
-    }
-  }
+  const newRole = input.roleId ? await prisma.workspaceRole.findUnique({ where: { id: input.roleId } }) : null;
+  await assertAccessManagerRemains(userId, newRole?.permissions);
 
   await assertUnique("email", email, userId);
   await assertUnique("bankId", bankId, userId);
@@ -141,7 +136,7 @@ export async function updateMember(
 }
 
 export async function resetMemberPassword(userId: string, newPassword: string) {
-  const actor = await requireManageMembers();
+  const actor = await authorize({ action: "member.reset_password" });
   await assertCanManageMember(actor, userId);
   if (newPassword.length < 8) throw new Error("Password must be at least 8 characters");
 
@@ -152,9 +147,11 @@ export async function resetMemberPassword(userId: string, newPassword: string) {
 }
 
 export async function deleteMember(userId: string) {
-  const admin = await requireManageMembers();
+  const admin = await authorize({ action: "member.delete" });
   if (userId === admin.id) throw new Error("You can't delete your own account");
   await assertCanManageMember(admin, userId);
+
+  await assertAccessManagerRemains(userId, null);
 
   const leadsProjects = await prisma.project.count({ where: { leadId: userId } });
   if (leadsProjects > 0) {

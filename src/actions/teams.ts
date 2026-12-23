@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser, requireTeamManage } from "@/lib/auth";
+import { authorize } from "@/lib/auth";
 import { dispatchNotification, teamRecipients, appUrl } from "@/lib/notify";
 import { pickFields } from "@/lib/utils";
 import { teamMemberAddedMessage, teamMemberRemovedMessage, teamLeadChangedMessage } from "@/lib/notify/templates";
@@ -17,8 +17,9 @@ export async function createTeam(input: {
   leadId?: string | null;
   cloneFromTeamId?: string | null;
 }) {
-  const user = await getCurrentUser();
-  if (!user) throw new Error("Not signed in");
+  const user = await authorize({ action: "team.create" });
+  // Cloning copies a team's member list, so it must be a team they can see.
+  if (input.cloneFromTeamId) await authorize({ action: "team.read", teamId: input.cloneFromTeamId });
 
   const name = input.name.trim();
   const identifier = input.identifier.trim().toUpperCase();
@@ -75,7 +76,7 @@ export async function updateTeam(
   teamId: string,
   input: { name?: string; timezone?: string; isPrivate?: boolean; icon?: string; color?: string; leadId?: string },
 ) {
-  const actor = await requireTeamManage(teamId);
+  const actor = await authorize({ action: "team.update", teamId });
   input = pickFields(input, TEAM_EDITABLE_FIELDS);
   const before = await prisma.team.findUnique({
     where: { id: teamId },
@@ -83,7 +84,9 @@ export async function updateTeam(
   });
   if (!before) throw new Error("Team not found");
 
-  if (input.leadId) {
+  if (input.leadId && input.leadId !== before.leadId) {
+    // A new lead joins the team, so this needs the right to add members too.
+    await authorize({ action: "team.manage_members", teamId });
     await prisma.teamMember.upsert({
       where: { teamId_userId: { teamId, userId: input.leadId } },
       create: { teamId, userId: input.leadId, role: "ADMIN" },
@@ -103,7 +106,7 @@ export async function updateTeam(
           teamName: team.name,
           fromName: before.lead?.name ?? "Unassigned",
           toName: newLead?.name ?? "Unknown",
-          actorName: actor?.name ?? "someone",
+          actorName: actor.name,
           url: appUrl(`/teams/${teamId}/settings`),
         }),
         { event: "team_lead_changed" },
@@ -115,8 +118,7 @@ export async function updateTeam(
 }
 
 export async function addTeamMember(teamId: string, userId: string) {
-  await requireTeamManage(teamId);
-  const actor = await getCurrentUser();
+  const actor = await authorize({ action: "team.manage_members", teamId });
   const [team, addedUser] = await Promise.all([
     prisma.team.findUnique({ where: { id: teamId }, select: { name: true } }),
     prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
@@ -136,7 +138,7 @@ export async function addTeamMember(teamId: string, userId: string) {
         teamMemberAddedMessage({
           memberName: addedUser?.name ?? "Someone",
           teamName: team.name,
-          actorName: actor?.name ?? "someone",
+          actorName: actor.name,
           url: appUrl(`/teams/${teamId}/settings`),
         }),
         { event: "team_member_added" },
@@ -148,8 +150,7 @@ export async function addTeamMember(teamId: string, userId: string) {
 }
 
 export async function removeTeamMember(teamId: string, userId: string) {
-  await requireTeamManage(teamId);
-  const actor = await getCurrentUser();
+  const actor = await authorize({ action: "team.manage_members", teamId });
   if (actor?.id === userId) throw new Error("You can't remove yourself from a team.");
   const team = await prisma.team.findUnique({ where: { id: teamId }, select: { leadId: true, name: true } });
   if (team?.leadId === userId) throw new Error("Can't remove the team lead. Assign a new lead first.");
@@ -174,7 +175,7 @@ export async function removeTeamMember(teamId: string, userId: string) {
       teamMemberRemovedMessage({
         memberName: removedUser?.name ?? "A member",
         teamName: team.name,
-        actorName: actor?.name ?? "someone",
+        actorName: actor.name,
         url: appUrl(`/teams/${teamId}/settings`),
       }),
       { event: "team_member_removed" },

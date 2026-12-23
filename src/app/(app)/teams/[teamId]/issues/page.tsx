@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser, canAccessTeam } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
+import { isAllowed, projectWhere } from "@/lib/policy";
 import { getTeamIssues, getAllUsers } from "@/lib/data";
 import { Board } from "@/components/board/board";
 import { AccessDenied } from "@/components/shared/access-denied";
@@ -10,11 +11,11 @@ import { Plus, Lock } from "lucide-react";
 
 export default async function TeamIssuesPage({ params }: { params: Promise<{ teamId: string }> }) {
   const { teamId } = await params;
-  const team = await prisma.team.findUnique({ where: { id: teamId }, include: { projects: true } });
+  const user = await getCurrentUser();
+  const team = await prisma.team.findUnique({ where: { id: teamId }, include: { projects: { where: projectWhere(user, "project.read") } } });
   if (!team) notFound();
 
-  const user = await getCurrentUser();
-  const allowed = await canAccessTeam(teamId, user);
+  const allowed = await isAllowed(user, { action: "team.read", teamId });
   if (!allowed) {
     return (
       <div className="flex flex-1 flex-col">
@@ -24,7 +25,7 @@ export default async function TeamIssuesPage({ params }: { params: Promise<{ tea
     );
   }
 
-  const [issues, users] = await Promise.all([getTeamIssues(teamId, user?.id), getAllUsers()]);
+  const [issues, users] = await Promise.all([getTeamIssues(teamId, user), getAllUsers()]);
   const projects = team.projects.map((p) => ({
     id: p.id,
     name: p.name,

@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser, canAccessProject, canManageIssueStatuses, getIssueEditAccess } from "@/lib/auth";
+import { getCurrentUser, getIssueEditAccess } from "@/lib/auth";
 import { getProjectIssues, getAllUsers, getProjectStatuses, getIssueStatuses, getActivityReferenceNames, getIssueStatusPresets } from "@/lib/data";
 import { ProjectIssueStatusesProvider } from "@/components/shared/issue-statuses-context";
-import { can } from "@/lib/permissions";
+import { hasGrant, isAllowed } from "@/lib/policy";
 import { AccessDenied } from "@/components/shared/access-denied";
 import { Board } from "@/components/board/board";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -38,7 +38,7 @@ export default async function ProjectPage({
   if (!project) notFound();
 
   const user = await getCurrentUser();
-  const allowed = await canAccessProject(projectId, user);
+  const allowed = await isAllowed(user, { action: "project.read", projectId });
   if (!allowed) {
     return (
       <div className="flex flex-1 flex-col">
@@ -50,13 +50,13 @@ export default async function ProjectPage({
     );
   }
 
-  const [issues, users, statuses, issueStatuses, canManageStatuses] = await Promise.all([
+  const [issues, users, statuses, issueStatuses] = await Promise.all([
     getProjectIssues(projectId, user?.id),
     getAllUsers(),
     getProjectStatuses(),
     getIssueStatuses(projectId),
-    canManageIssueStatuses(projectId, user),
   ]);
+  const canManageStatuses = hasGrant(user, "issue_status.update");
   const presets = canManageStatuses ? await getIssueStatusPresets() : undefined;
   const selectedIssue = issueId ? issues.find((i) => i.id === issueId) : undefined;
   const fullSelectedIssue = selectedIssue
@@ -75,9 +75,13 @@ export default async function ProjectPage({
         },
       })
     : null;
-  const [editAccess, activityNames] = fullSelectedIssue
-    ? await Promise.all([getIssueEditAccess(fullSelectedIssue.id, user), getActivityReferenceNames(fullSelectedIssue.activity)])
-    : [null, {}];
+  const [editAccess, canDeleteIssue, activityNames] = fullSelectedIssue
+    ? await Promise.all([
+        getIssueEditAccess(fullSelectedIssue.id, user),
+        isAllowed(user, { action: "issue.delete", issueId: fullSelectedIssue.id }),
+        getActivityReferenceNames(fullSelectedIssue.activity),
+      ])
+    : [null, false, {}];
 
   return (
     <ProjectIssueStatusesProvider projectId={projectId} statuses={issueStatuses} canManage={canManageStatuses} presets={presets}>
@@ -152,7 +156,7 @@ export default async function ProjectPage({
             attachments: parseIssueAttachments(fullSelectedIssue.attachments),
             createdAt: fullSelectedIssue.createdAt.toISOString(),
             assigneeIds: fullSelectedIssue.assignees.map((a) => a.userId),
-            team: { name: project.team.name, icon: project.team.icon, color: project.team.color },
+            team: { id: project.team.id, name: project.team.name, icon: project.team.icon, color: project.team.color },
             activity: fullSelectedIssue.activity.map((a) => ({
               id: a.id,
               field: a.field,
@@ -174,7 +178,7 @@ export default async function ProjectPage({
           }}
           users={users}
           currentUser={user ? { id: user.id, name: user.name, avatarUrl: user.avatarUrl } : undefined}
-          canDelete={can(user, "delete_issues")}
+          canDelete={canDeleteIssue}
           canEdit={editAccess?.canEdit ?? false}
           editBlockedReason={editAccess?.reason}
           initialTab={view === "activity" ? "activity" : "discussion"}

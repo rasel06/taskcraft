@@ -24,6 +24,7 @@ const crud = (resource, ...actions) => all(...actions.map((action) => `${resourc
 const MEMBER = {
   "project.read": "member",
   "project.update": "own",
+  "project.delete": "own",
   "milestone.create": "member",
   "milestone.update": "member",
   "issue.create": "member",
@@ -148,7 +149,7 @@ async function buildPlan(prisma) {
       const before = inProject.has(user.id) || old.includes("view_all_teams") || old.includes("view_all_projects");
       const scope = readScope(withGrants(role ?? memberRole));
       const after =
-        scope === "all" || (!!scope && creatorId === user.id) || (scope === "member" && inTeam.has(user.id));
+        scope === "all" || (!!scope && (creatorId === user.id || project.leadId === user.id)) || (scope === "member" && inTeam.has(user.id));
       if (inProject.has(user.id) && !inTeam.has(user.id)) {
         plan.outsiders.push({
           teamId: team.id, team: team.name, projectId: project.id, project: project.name, userId: user.id, name: user.name,

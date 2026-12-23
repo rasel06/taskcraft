@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser, canAccessTeam } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
+import { isAllowed } from "@/lib/policy";
 import { getProjectsOverview, getProjectStatuses } from "@/lib/data";
 import { RoadmapTimeline } from "@/components/project/roadmap-timeline";
 import { AccessDenied } from "@/components/shared/access-denied";
@@ -12,7 +13,7 @@ export default async function TeamRoadmapsPage({ params }: { params: Promise<{ t
   if (!team) notFound();
 
   const user = await getCurrentUser();
-  const allowed = await canAccessTeam(teamId, user);
+  const allowed = await isAllowed(user, { action: "team.read", teamId });
   const [projects, statuses] = await Promise.all([
     allowed ? getProjectsOverview(user, teamId) : Promise.resolve([]),
     getProjectStatuses(),

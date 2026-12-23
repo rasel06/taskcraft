@@ -88,7 +88,7 @@ test("applying a plan writes only what was reviewed, and only once", async () =>
 
     const canRead = async (id: string) =>
       isAllowed(await prisma.user.findUnique({ where: { id }, include: { role: true } }), { action: "project.read", projectId: project.id });
-    assert.deepEqual(await Promise.all([creator, outsider, noRole, lead].map((u) => canRead(u.id))), [true, true, true, false]);
+    assert.deepEqual(await Promise.all([creator, outsider, noRole, lead].map((u) => canRead(u.id))), [true, true, true, true]);
   } finally {
     await prisma.team.delete({ where: { id: team.id } });
     await prisma.user.deleteMany({ where: { id: { in: [lead.id, creator.id, outsider.id, noRole.id] } } });

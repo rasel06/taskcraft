@@ -31,14 +31,14 @@ export function RoleFormDialog({ role }: { role?: RoleLite }) {
   const [open, setOpen] = React.useState(false);
   const [name, setName] = React.useState(role?.name ?? "");
   const [permissions, setPermissions] = React.useState<PermissionKey[]>(
-    role ? (role.permissions.split(",").filter(Boolean) as PermissionKey[]) : [],
+    role ? (PERMISSIONS.map((p) => p.key).filter((key) => role.permissions.split(",").includes(key))) : [],
   );
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
   function reset() {
     setName(role?.name ?? "");
-    setPermissions(role ? (role.permissions.split(",").filter(Boolean) as PermissionKey[]) : []);
+    setPermissions(role ? (PERMISSIONS.map((p) => p.key).filter((key) => role.permissions.split(",").includes(key))) : []);
     setError(null);
   }
 

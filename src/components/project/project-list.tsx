@@ -46,7 +46,6 @@ export function ProjectList({
   users,
   issueStatusPresets,
   currentUserId,
-  canDelete = false,
 }: {
   projects: ProjectOverview[];
   statuses: ProjectStatusDef[];
@@ -55,9 +54,6 @@ export function ProjectList({
   users: UserLite[];
   issueStatusPresets: IssueStatusPresetDef[];
   currentUserId: string;
-  // Workspace-level "create_projects" permission — also what deleteProject
-  // enforces on the server. Per-project edit rights come from project.canManage.
-  canDelete?: boolean;
 }) {
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState<string[]>([]);
@@ -359,7 +355,7 @@ export function ProjectList({
                           }
                         />
                       )}
-                      {canDelete && (
+                      {p.canDelete && (
                         <DeleteProjectDialog
                           projectId={p.id}
                           projectName={p.name}

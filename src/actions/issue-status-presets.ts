@@ -2,11 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requirePermission } from "@/lib/auth";
+import { authorize } from "@/lib/auth";
 import { isHexColor, isProjectStatusCategory } from "@/lib/project-status";
 
 // The workspace issue-status preset library and adding presets to a project's
-// workflow. Everything here is admin-only ("manage_issue_statuses"). Removing,
+// workflow. Everything here needs the matching "issue_status" grant. Removing,
 // reordering and choosing the default within a project use the generic status
 // actions in ./statuses.ts.
 
@@ -38,7 +38,7 @@ function revalidate() {
 }
 
 export async function createIssueStatusPreset(input: PresetInput) {
-  await requirePermission("manage_issue_statuses");
+  await authorize({ action: "issue_status.create" });
   const data = validate(input);
   await assertPresetNameFree(data.name);
   const last = await prisma.issueStatusPreset.findFirst({ orderBy: { position: "desc" }, select: { position: true } });
@@ -50,7 +50,7 @@ export async function createIssueStatusPreset(input: PresetInput) {
 // Edits carry over to every project using the preset; a rename also renames
 // the status on those projects' issues.
 export async function updateIssueStatusPreset(id: string, input: PresetInput) {
-  await requirePermission("manage_issue_statuses");
+  await authorize({ action: "issue_status.update" });
   const data = validate(input);
   const before = await prisma.issueStatusPreset.findUnique({ where: { id }, include: { statuses: true } });
   if (!before) throw new Error("Status not found");
@@ -85,7 +85,7 @@ export async function updateIssueStatusPreset(id: string, input: PresetInput) {
 }
 
 export async function deleteIssueStatusPreset(id: string) {
-  await requirePermission("manage_issue_statuses");
+  await authorize({ action: "issue_status.delete" });
   const inUse = await prisma.issueStatus.count({ where: { presetId: id } });
   if (inUse > 0) {
     throw new Error(`Used by ${inUse} project${inUse === 1 ? "" : "s"}. Remove it from their workflows first.`);
@@ -95,7 +95,7 @@ export async function deleteIssueStatusPreset(id: string) {
 }
 
 export async function reorderIssueStatusPresets(orderedIds: string[]) {
-  await requirePermission("manage_issue_statuses");
+  await authorize({ action: "issue_status.update" });
   const existing = await prisma.issueStatusPreset.findMany({ select: { id: true } });
   const known = new Set(existing.map((p) => p.id));
   if (orderedIds.length !== known.size || !orderedIds.every((id) => known.has(id))) {
@@ -108,14 +108,15 @@ export async function reorderIssueStatusPresets(orderedIds: string[]) {
 }
 
 export async function setIssueStatusPresetPreselected(id: string, preselected: boolean) {
-  await requirePermission("manage_issue_statuses");
+  await authorize({ action: "issue_status.update" });
   await prisma.issueStatusPreset.update({ where: { id }, data: { preselected } });
   revalidate();
 }
 
 // Add a preset to a project's workflow, as the last column.
 export async function addIssueStatusPresetToProject(projectId: string, presetId: string) {
-  await requirePermission("manage_issue_statuses");
+  await authorize({ action: "issue_status.update" });
+  await authorize({ action: "project.read", projectId });
   const [preset, project] = await Promise.all([
     prisma.issueStatusPreset.findUnique({ where: { id: presetId } }),
     prisma.project.findUnique({ where: { id: projectId }, select: { id: true } }),

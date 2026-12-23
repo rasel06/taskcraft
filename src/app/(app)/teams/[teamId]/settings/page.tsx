@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser, canAccessTeam, canManageTeam } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
+import { isAllowed } from "@/lib/policy";
 import { getAllUsers } from "@/lib/data";
 import { AccessDenied } from "@/components/shared/access-denied";
 import { TeamSettingsForm } from "@/components/team/team-settings-form";
@@ -22,8 +23,11 @@ export default async function TeamSettingsPage({ params }: { params: Promise<{ t
   if (!team) notFound();
 
   const user = await getCurrentUser();
-  const allowed = await canAccessTeam(teamId, user);
-  const canManage = await canManageTeam(teamId, user);
+  const allowed = await isAllowed(user, { action: "team.read", teamId });
+  const [canUpdate, canManageMembers] = await Promise.all([
+    isAllowed(user, { action: "team.update", teamId }),
+    isAllowed(user, { action: "team.manage_members", teamId }),
+  ]);
   const allUsers = await getAllUsers();
 
   return (
@@ -42,7 +46,7 @@ export default async function TeamSettingsPage({ params }: { params: Promise<{ t
             <TeamSettingsForm
               team={team}
               allUsers={allUsers}
-              canManage={canManage}
+              canManage={canUpdate}
             />
           </section>
           <section className="flex flex-col gap-3">
@@ -51,7 +55,7 @@ export default async function TeamSettingsPage({ params }: { params: Promise<{ t
               teamId={team.id}
               members={team.members.map((m) => ({ userId: m.userId, role: m.role, user: m.user }))}
               allUsers={allUsers}
-              canManage={canManage}
+              canManage={canManageMembers}
               currentUserId={user?.id ?? ""}
             />
           </section>

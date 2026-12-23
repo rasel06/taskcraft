@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { can } from "@/lib/permissions";
+import { projectWhere, teamWhere } from "@/lib/policy";
 import { parseIssueAttachments } from "@/lib/attachments";
 import {
   DEFAULT_ISSUE_STATUS_PRESETS,
@@ -78,24 +78,13 @@ function cycleStatus(startDate: Date, targetDate: Date): CycleStatus {
   return "Active";
 }
 
-function canSeeAllProjects(user: AuthUser) {
-  return can(user, "view_all_teams") || can(user, "view_all_projects");
-}
-
-async function visibleTeamIds(user: AuthUser) {
-  const teams = await prisma.team.findMany({ include: { members: { select: { userId: true } } } });
-  return teams
-    .filter((t) => can(user, "view_all_teams") || t.members.some((m) => m.userId === user?.id))
-    .map((t) => t.id);
-}
-
-export async function getAssignedIssues(userId: string): Promise<IssueView[]> {
+export async function getAssignedIssues(user: NonNullable<AuthUser>): Promise<IssueView[]> {
   const issues = await prisma.issue.findMany({
-    where: { assignees: { some: { userId } } },
+    where: { assignees: { some: { userId: user.id } }, project: projectWhere(user, "project.read") },
     orderBy: { updatedAt: "desc" },
-    include: issueInclude(userId),
+    include: issueInclude(user.id),
   });
-  return issues.map((i) => toIssueView(i, userId));
+  return issues.map((i) => toIssueView(i, user.id));
 }
 
 export async function getProjectIssues(projectId: string, currentUserId?: string): Promise<IssueView[]> {
@@ -107,23 +96,18 @@ export async function getProjectIssues(projectId: string, currentUserId?: string
   return issues.map((i) => toIssueView(i, currentUserId));
 }
 
-export async function getTeamIssues(teamId: string, currentUserId?: string): Promise<IssueView[]> {
+export async function getTeamIssues(teamId: string, user: AuthUser): Promise<IssueView[]> {
   const issues = await prisma.issue.findMany({
-    where: { project: { teamId } },
+    where: { project: { teamId, AND: projectWhere(user, "project.read") } },
     orderBy: { createdAt: "desc" },
-    include: issueInclude(currentUserId),
+    include: issueInclude(user?.id),
   });
-  return issues.map((i) => toIssueView(i, currentUserId));
+  return issues.map((i) => toIssueView(i, user?.id));
 }
 
 export async function getVisibleProjects(user: AuthUser, teamId?: string) {
-  const teamIds = teamId ? [teamId] : await visibleTeamIds(user);
   const projects = await prisma.project.findMany({
-    where: {
-      teamId: { in: teamIds },
-      isDraft: false,
-      ...(canSeeAllProjects(user) ? {} : { members: { some: { userId: user?.id ?? "" } } }),
-    },
+    where: { teamId, isDraft: false, AND: projectWhere(user, "project.read") },
     orderBy: { startDate: "asc" },
     include: {
       team: { select: { id: true, name: true, identifier: true, color: true, icon: true } },
@@ -140,9 +124,13 @@ export async function getProjectsOverview(
   teamId?: string,
 ): Promise<ProjectOverview[]> {
   const projects = await getVisibleProjects(user, teamId);
-  // Workspace admins (manage_teams) can manage any project; everyone else only
-  // the projects they actually belong to — mirrors canManageProject().
-  const isAdmin = can(user, "manage_teams");
+  const listed = { in: projects.map((p) => p.id) };
+  const [editable, deletable] = await Promise.all(
+    (["project.update", "project.delete"] as const).map(async (key) => {
+      const rows = await prisma.project.findMany({ where: { id: listed, AND: projectWhere(user, key) }, select: { id: true } });
+      return new Set(rows.map((r) => r.id));
+    }),
+  );
   return projects.map((p) => ({
     id: p.id,
     name: p.name,
@@ -156,21 +144,16 @@ export async function getProjectsOverview(
     issueCount: p._count.issues,
     memberCount: p._count.members,
     memberIds: p.members.map((m) => m.userId),
-    canManage: isAdmin || (!!user && p.members.some((m) => m.userId === user.id)),
+    canManage: editable.has(p.id),
+    canDelete: deletable.has(p.id),
     team: p.team,
     lead: p.lead,
   }));
 }
 
 export async function getAllVisibleIssues(user: AuthUser): Promise<IssueView[]> {
-  const teamIds = await visibleTeamIds(user);
   const issues = await prisma.issue.findMany({
-    where: {
-      project: {
-        teamId: { in: teamIds },
-        ...(canSeeAllProjects(user) ? {} : { members: { some: { userId: user?.id ?? "" } } }),
-      },
-    },
+    where: { project: projectWhere(user, "project.read") },
     orderBy: { createdAt: "desc" },
     include: issueInclude(user?.id),
   });
@@ -178,27 +161,25 @@ export async function getAllVisibleIssues(user: AuthUser): Promise<IssueView[]> 
 }
 
 export async function getVisibleTeams(user: AuthUser): Promise<TeamWithProjects[]> {
-  const teams = await prisma.team.findMany({
-    orderBy: { createdAt: "asc" },
-    include: {
-      projects: {
-        orderBy: { createdAt: "desc" },
-        select: { id: true, name: true, teamId: true, status: true, isDraft: true, members: { select: { userId: true } } },
+  const [teams, editable] = await Promise.all([
+    prisma.team.findMany({
+      where: teamWhere(user, "team.read"),
+      orderBy: { createdAt: "asc" },
+      include: {
+        projects: {
+          where: projectWhere(user, "project.read"),
+          orderBy: { createdAt: "desc" },
+          select: { id: true, name: true, teamId: true, status: true, isDraft: true },
+        },
+        members: { select: { userId: true } },
+        lead: { select: { id: true, name: true, avatarUrl: true } },
       },
-      members: { select: { userId: true } },
-      lead: { select: { id: true, name: true, avatarUrl: true } },
-    },
-  });
+    }),
+    prisma.team.findMany({ where: teamWhere(user, "team.update"), select: { id: true } }),
+  ]);
+  const editableIds = new Set(editable.map((t) => t.id));
 
-  const seeAllProjects = canSeeAllProjects(user);
-
-  return teams
-    .filter((team) => {
-      if (!user) return false;
-      if (can(user, "view_all_teams")) return true;
-      return team.members.some((m) => m.userId === user.id);
-    })
-    .map((team) => ({
+  return teams.map((team) => ({
       id: team.id,
       name: team.name,
       identifier: team.identifier,
@@ -206,11 +187,10 @@ export async function getVisibleTeams(user: AuthUser): Promise<TeamWithProjects[
       color: team.color,
       isPrivate: team.isPrivate,
       timezone: team.timezone,
-      projects: team.projects
-        .filter((p) => seeAllProjects || p.members.some((m) => m.userId === user?.id))
-        .map((p) => ({ id: p.id, name: p.name, teamId: p.teamId, status: p.status, isDraft: p.isDraft })),
+      projects: team.projects,
       memberIds: team.members.map((m) => m.userId),
       lead: team.lead,
+      canManage: editableIds.has(team.id),
     }));
 }
 
@@ -234,20 +214,28 @@ export async function getTeamCycles(teamId: string): Promise<CycleOverview[]> {
   }));
 }
 
-export async function getCycleIssues(cycleId: string, currentUserId?: string): Promise<IssueView[]> {
+export async function getCycleIssues(cycleId: string, user: AuthUser): Promise<IssueView[]> {
   const issues = await prisma.issue.findMany({
-    where: { cycleId },
+    where: { cycleId, project: projectWhere(user, "project.read") },
     orderBy: { createdAt: "desc" },
-    include: issueInclude(currentUserId),
+    include: issueInclude(user?.id),
   });
-  return issues.map((i) => toIssueView(i, currentUserId));
+  return issues.map((i) => toIssueView(i, user?.id));
 }
 
 export async function getAllUsers(): Promise<UserLite[]> {
-  return prisma.user.findMany({
+  const users = await prisma.user.findMany({
     orderBy: { name: "asc" },
-    select: { id: true, name: true, email: true, avatarUrl: true, role: { select: { id: true, name: true } } },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      avatarUrl: true,
+      role: { select: { id: true, name: true } },
+      teamMemberships: { select: { teamId: true } },
+    },
   });
+  return users.map(({ teamMemberships, ...user }) => ({ ...user, teamIds: teamMemberships.map((m) => m.teamId) }));
 }
 
 export async function getWorkspaceRoles() {
@@ -275,12 +263,8 @@ export interface ProjectStatusReportRow {
 // Backs both report views: project progress (issues done+cancelled / total)
 // and the project-by-status breakdown table.
 export async function getProjectsStatusReport(user: AuthUser): Promise<ProjectStatusReportRow[]> {
-  const teamIds = await visibleTeamIds(user);
   const projects = await prisma.project.findMany({
-    where: {
-      teamId: { in: teamIds },
-      ...(canSeeAllProjects(user) ? {} : { members: { some: { userId: user?.id ?? "" } } }),
-    },
+    where: projectWhere(user, "project.read"),
     orderBy: { name: "asc" },
     include: {
       team: { select: { id: true, name: true, identifier: true } },

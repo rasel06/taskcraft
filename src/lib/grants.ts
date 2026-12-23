@@ -18,7 +18,7 @@ const WORKSPACE: readonly Scope[] = ["all"];
 export const RESOURCES = {
   project: {
     label: "Projects",
-    own: "Projects they created",
+    own: "Projects they created; projects they lead can be read and edited, but not deleted",
     actions: { create: IN_TEAM, read: EVERY, update: EVERY, delete: EVERY },
   },
   milestone: {
@@ -120,6 +120,7 @@ export const ADMIN_GRANTS: Grants = Object.fromEntries(ACTION_KEYS.map((key) => 
 export const MEMBER_GRANTS: Grants = {
   "project.read": "member",
   "project.update": "own",
+  "project.delete": "own",
   "milestone.create": "member",
   "milestone.update": "member",
   "issue.create": "member",

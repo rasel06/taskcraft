@@ -33,12 +33,10 @@ export function TeamList({
   teams,
   users,
   currentUserId,
-  isAdmin,
 }: {
   teams: TeamWithProjects[];
   users: UserLite[];
   currentUserId: string;
-  isAdmin: boolean;
 }) {
   const [search, setSearch] = React.useState("");
 
@@ -73,7 +71,6 @@ export function TeamList({
         ) : (
           filtered.map((t) => {
             const isMember = t.memberIds.includes(currentUserId);
-            const canManage = isAdmin || isMember;
             return (
               <div
                 key={t.id}
@@ -132,7 +129,7 @@ export function TeamList({
                       </Link>
                     );
                   })}
-                  {canManage && (
+                  {t.canManage && (
                     <CreateTeamDialog
                       teams={teams}
                       users={users}

@@ -1,13 +1,13 @@
 import { ScrollText } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
-import { can } from "@/lib/permissions";
+import { hasGrant } from "@/lib/policy";
 import { AccessDenied } from "@/components/shared/access-denied";
 import { AuditLogTable } from "@/components/settings/audit-log-table";
 
 export default async function AuditLogPage() {
   const user = await getCurrentUser();
-  if (!can(user, "view_audit_log")) {
+  if (!hasGrant(user, "audit_log.read")) {
     return (
       <div className="flex flex-1 flex-col overflow-hidden">
         <header className="flex items-center gap-2 border-b border-border px-5 py-3">

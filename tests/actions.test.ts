@@ -1,0 +1,175 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readdirSync } from "node:fs";
+import { after, before, beforeEach, test } from "node:test";
+import { ADMIN_GRANTS, MEMBER_GRANTS, parseGrants, serializeGrants, type Grants } from "@/lib/grants";
+import { prisma } from "@/lib/prisma";
+import * as issues from "@/actions/issues";
+import * as members from "@/actions/members";
+import * as projects from "@/actions/projects";
+import * as roles from "@/actions/roles";
+import * as teams from "@/actions/teams";
+
+const run = randomUUID().slice(0, 8);
+const roleIds: string[] = [];
+const userIds: string[] = [];
+let ids: Record<"creator" | "lead" | "member" | "outsider" | "powerless", string>;
+let memberRoleId = "";
+let teamId = "";
+let projectId = "";
+
+async function role(name: string, grants: Grants) {
+  const { id } = await prisma.workspaceRole.create({ data: { name: `${name}-${run}`, permissions: serializeGrants(grants) } });
+  roleIds.push(id);
+  return id;
+}
+
+async function person(name: string, roleId: string) {
+  const { id } = await prisma.user.create({ data: { name, email: `${name}-${run}@act.invalid`, passwordHash: "x", roleId } });
+  userIds.push(id);
+  await prisma.session.create({ data: { id, userId: id, expiresAt: new Date(Date.now() + 600_000) } });
+  return id;
+}
+
+const signIn = (id: string | null) => Object.assign(globalThis, { testSession: id });
+const DENIED = /don't have (permission|access)|can edit this issue/;
+
+before(async () => {
+  memberRoleId = await role("member", MEMBER_GRANTS);
+  const none = await role("none", {});
+  ids = {
+    creator: await person("creator", memberRoleId),
+    lead: await person("lead", memberRoleId),
+    member: await person("member", memberRoleId),
+    outsider: await person("outsider", memberRoleId),
+    powerless: await person("powerless", none),
+  };
+  const inTeam = [ids.creator, ids.lead, ids.member, ids.powerless];
+  const team = await prisma.team.create({ data: { name: run, identifier: `A${run}`, members: { create: inTeam.map((userId) => ({ userId })) } } });
+  teamId = team.id;
+});
+
+beforeEach(async () => {
+  const project = await prisma.project.create({ data: { name: randomUUID(), teamId, leadId: ids.lead, creatorId: ids.creator } });
+  projectId = project.id;
+});
+
+after(async () => {
+  await prisma.team.deleteMany({ where: { id: teamId } });
+  await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  await prisma.workspaceRole.deleteMany({ where: { id: { in: roleIds } } });
+  await prisma.$disconnect();
+});
+
+test("every server action refuses signed-out users and roles without grants", async () => {
+  const issue = await prisma.issue.create({ data: { id: `A-${run}`, number: 1, title: "x", projectId, creatorId: ids.powerless } });
+  const comment = await prisma.issueComment.create({ data: { issueId: issue.id, userId: ids.powerless, body: "x" } });
+  const milestone = await prisma.milestone.create({ data: { projectId, name: "x" } });
+  const cycle = await prisma.cycle.create({ data: { teamId, number: 1, startDate: new Date(0), targetDate: new Date(1) } });
+  const status = { name: "x", color: "#000000", category: "planned" };
+  const details = { name: "x", email: "x@x.invalid", bankId: "x", fileNumber: "x", mobile: "x", password: "password1", roleId: null };
+  const dates = { startDate: "2027-01-01", targetDate: "2027-02-01" };
+
+  // Arguments that would otherwise pass validation, for every guarded action.
+  const guarded: Record<string, unknown[]> = {
+    addMilestone: [projectId, { name: "x" }], updateMilestone: [milestone.id, { name: "x" }], deleteMilestone: [milestone.id],
+    createCycle: [{ teamId, ...dates }], updateCycle: [cycle.id, dates], deleteCycle: [cycle.id],
+    createProject: [{ name: "x", teamId, leadId: ids.lead, memberIds: [], priority: "High", isDraft: true, milestones: [] }],
+    updateProject: [projectId, { status: "Active" }], updateProjectStatus: [projectId, "Active"], deleteProject: [projectId],
+    addProjectMember: [projectId, ids.member], removeProjectMember: [projectId, ids.member],
+    createTeam: [{ name: "x", identifier: "XX", timezone: "x", isPrivate: false, icon: "x", color: "x" }],
+    updateTeam: [teamId, { name: "x" }], addTeamMember: [teamId, ids.outsider], removeTeamMember: [teamId, ids.member],
+    createIssue: [{ title: "x", projectId, status: "", priority: "High" }], updateIssue: [issue.id, { title: "y" }], deleteIssue: [issue.id],
+    uploadIssueAttachment: [projectId, new FormData()], getIssueTimeline: [issue.id],
+    uploadCommentAttachment: [issue.id, new FormData()], addComment: [issue.id, "x"], updateComment: [comment.id, "y"], deleteComment: [comment.id],
+    listMembers: [], createMember: [details], updateMember: [ids.member, details], resetMemberPassword: [ids.member, "password1"], deleteMember: [ids.member],
+    createRole: [{ name: "x", permissions: [] }], updateRole: [memberRoleId, { name: "x" }], deleteRole: [memberRoleId],
+    createStatus: ["project", status], updateStatus: ["project", "x", status], setDefaultStatus: ["project", "x"],
+    reorderStatuses: ["project", []], deleteStatus: ["issue", "x", null, projectId],
+    createIssueStatusPreset: [status], updateIssueStatusPreset: ["x", status], deleteIssueStatusPreset: ["x"],
+    reorderIssueStatusPresets: [[]], setIssueStatusPresetPreselected: ["x", true], addIssueStatusPresetToProject: [projectId, "x"],
+  };
+  // These only ever touch the signed-in user's own account.
+  const ownAccount = [
+    "logout", "updateProfile", "changeOwnPassword", "markIssueViewed", "generateTelegramLinkCode", "disconnectTelegramAccount",
+    "setTelegramNotifications", "sendSlackTestMessage", "setSlackUserId", "setSlackNotifications",
+  ];
+
+  const found: Record<string, (...args: unknown[]) => Promise<unknown>> = {};
+  for (const file of readdirSync(new URL("../src/actions/", import.meta.url))) {
+    Object.assign(found, await import(new URL(`../src/actions/${file}`, import.meta.url).href));
+  }
+  assert.deepEqual(Object.keys(found).sort(), [...Object.keys(guarded), ...ownAccount].sort(), "list new server actions here");
+
+  for (const [name, args] of Object.entries(guarded)) {
+    signIn(ids.powerless);
+    await assert.rejects(found[name](...args), DENIED, `${name} without grants`);
+    signIn(null);
+    await assert.rejects(found[name](...args), /don't have permission|Not signed in/, `${name} signed out`);
+  }
+});
+
+test("creator and lead can edit a project; other team members can't", async () => {
+  for (const who of ["creator", "lead"] as const) {
+    signIn(ids[who]);
+    assert.equal((await projects.updateProject(projectId, { description: who })).description, who);
+  }
+  for (const who of ["member", "outsider"] as const) {
+    signIn(ids[who]);
+    await assert.rejects(projects.updateProject(projectId, { description: "no" }), DENIED, who);
+  }
+});
+
+test("only the creator can delete a project, unless the lead's role allows it", async () => {
+  for (const who of ["lead", "member", "outsider"] as const) {
+    signIn(ids[who]);
+    await assert.rejects(projects.deleteProject(projectId), DENIED, who);
+  }
+
+  const mayDelete = await role("deleter", { ...MEMBER_GRANTS, "project.delete": "member" });
+  await prisma.user.update({ where: { id: ids.lead }, data: { roleId: mayDelete } });
+  signIn(ids.lead);
+  await projects.deleteProject(projectId);
+  await prisma.user.update({ where: { id: ids.lead }, data: { roleId: memberRoleId } });
+
+  const second = await prisma.project.create({ data: { name: randomUUID(), teamId, leadId: ids.lead, creatorId: ids.creator } });
+  signIn(ids.creator);
+  await projects.deleteProject(second.id);
+  assert.equal(await prisma.project.count({ where: { id: { in: [projectId, second.id] } } }), 0);
+});
+
+test("issues only link to people, milestones and cycles they belong with", async () => {
+  await prisma.issueStatus.create({ data: { projectId, name: "Todo", isDefault: true } });
+  const other = await prisma.project.create({ data: { name: randomUUID(), teamId, leadId: ids.lead } });
+  const foreign = await prisma.milestone.create({ data: { projectId: other.id, name: "x" } });
+  const input = { title: "x", status: "", priority: "High", projectId };
+  signIn(ids.member);
+  await assert.rejects(issues.createIssue({ ...input, assigneeIds: [ids.outsider] }), /outsider to the project's team/);
+  await assert.rejects(issues.createIssue({ ...input, milestoneId: foreign.id }), /another project/);
+  const issue = await issues.createIssue({ ...input, assigneeIds: [ids.lead] });
+  await assert.rejects(issues.updateIssue(issue.id, { assigneeIds: [ids.lead, ids.outsider] }), /outsider to the project's team/);
+  await assert.rejects(issues.updateIssue(issue.id, { milestoneId: foreign.id }), /another project/);
+});
+
+test("a team member can't add people, and a new lead needs that right too", async () => {
+  signIn(ids.member);
+  await assert.rejects(teams.addTeamMember(teamId, ids.outsider), DENIED);
+  const editor = await role("editor", { ...MEMBER_GRANTS, "team.update": "member" });
+  const user = await person("editor", editor);
+  await prisma.teamMember.create({ data: { teamId, userId: user } });
+  signIn(user);
+  await teams.updateTeam(teamId, { name: `${run}-renamed` });
+  await assert.rejects(teams.updateTeam(teamId, { leadId: ids.outsider }), DENIED);
+});
+
+test("editing a role keeps its grants, and nobody hands out more than they hold", async () => {
+  const hr: Grants = { ...MEMBER_GRANTS, "member.update": "all", "role.create": "all", "role.update": "all" };
+  const hrUser = await person("hr", await role("hr", hr));
+  const adminRole = await role("admin", ADMIN_GRANTS);
+  signIn(hrUser);
+  await roles.updateRole(memberRoleId, { permissions: [] });
+  assert.deepEqual(parseGrants((await prisma.workspaceRole.findUniqueOrThrow({ where: { id: memberRoleId } })).permissions), MEMBER_GRANTS);
+  await assert.rejects(roles.updateRole(adminRole, { permissions: [] }), /more permissions than your own/);
+  const details = { name: "hr", email: `hr-${run}@act.invalid`, bankId: run, fileNumber: run, mobile: run };
+  await assert.rejects(members.updateMember(hrUser, { ...details, roleId: adminRole }), /more permissions than your own/);
+});

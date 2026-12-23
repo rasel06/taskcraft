@@ -5,7 +5,7 @@ import { ListChecks } from "lucide-react";
 
 export default async function MyIssuesPage() {
   const user = await getCurrentUser();
-  const issues = user ? await getAssignedIssues(user.id) : [];
+  const issues = user ? await getAssignedIssues(user) : [];
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">

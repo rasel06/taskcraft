@@ -51,6 +51,9 @@ export function CreateIssueDialog({
   const [assigneeIds, setAssigneeIds] = React.useState<string[]>([]);
   const [projectId, setProjectId] = React.useState<string>(defaultProjectId ?? "");
   const { statuses } = useProjectIssueStatuses(projectId);
+  // Only the project's team can open its issues, so only they can be assigned.
+  const teamId = projects.find((p) => p.id === projectId)?.teamId;
+  const assignable = teamId ? users.filter((u) => u.teamIds?.includes(teamId)) : [];
   // Fall back to the project's default whenever the chosen status isn't in its
   // workflow (nothing picked yet, or the project was switched).
   const effectiveStatus = statuses.some((s) => s.name === status) ? status : defaultIssueStatusName(statuses);
@@ -153,6 +156,8 @@ export function CreateIssueDialog({
                 value={projectId}
                 onValueChange={(v) => {
                   setProjectId(v);
+                  const nextTeamId = projects.find((p) => p.id === v)?.teamId;
+                  setAssigneeIds((prev) => prev.filter((id) => users.some((u) => u.id === id && u.teamIds?.includes(nextTeamId ?? ""))));
                   titleRef.current?.focus();
                 }}
               >
@@ -221,13 +226,14 @@ export function CreateIssueDialog({
 
                 <Select
                   value=""
+                  disabled={!projectId}
                   onValueChange={(id) => setAssigneeIds((prev) => (prev.includes(id) ? prev : [...prev, id]))}
                 >
                   <SelectTrigger className="h-8 w-auto gap-1.5 rounded-md border border-border bg-muted/30 text-xs">
                     <SelectValue placeholder={assigneeIds.length ? `${assigneeIds.length} assignee${assigneeIds.length === 1 ? "" : "s"}` : "Assignees"} />
                   </SelectTrigger>
                   <SelectContent>
-                    {users
+                    {assignable
                       .filter((u) => !assigneeIds.includes(u.id))
                       .map((u) => (
                         <SelectItem key={u.id} value={u.id} icon={<UserAvatar user={u} className="h-4 w-4" />}>

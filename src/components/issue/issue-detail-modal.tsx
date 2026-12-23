@@ -83,7 +83,7 @@ export interface IssueDetail {
   createdAt: string;
   assigneeIds: string[];
   projectName: string;
-  team: { name: string; icon: string; color: string };
+  team: { id: string; name: string; icon: string; color: string };
   activity?: IssueActivityEntry[];
   // Names for user / milestone / cycle ids referenced in activity values.
   activityNames?: Record<string, string>;
@@ -234,6 +234,8 @@ export function IssueDetailModal({
   }
 
   const assignees = users.filter((u) => issue.assigneeIds.includes(u.id));
+  // The project's team, plus anyone assigned before they left it.
+  const assignable = users.filter((u) => u.teamIds?.includes(issue.team.id) || issue.assigneeIds.includes(u.id));
   const resolveName = (id: string) =>
     issue.activityNames?.[id] ?? users.find((u) => u.id === id)?.name;
 
@@ -564,7 +566,7 @@ export function IssueDetailModal({
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start">
-                    {users.map((u) => {
+                    {assignable.map((u) => {
                       const isSelf = u.id === currentUser?.id;
                       const locked = isSelf && issue.assigneeIds.includes(u.id);
                       return (

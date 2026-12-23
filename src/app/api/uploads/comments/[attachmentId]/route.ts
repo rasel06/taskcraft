@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser, canAccessProject } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
+import { isAllowed } from "@/lib/policy";
 import { readUpload } from "@/lib/private-uploads";
 import { attachmentResponse } from "@/lib/attachment-response";
 
@@ -47,10 +48,10 @@ export async function GET(
     });
   }
 
-  const allowed = await canAccessProject(
-    attachment.comment.issue.projectId,
-    user,
-  );
+  const allowed = await isAllowed(user, {
+    action: "project.read",
+    projectId: attachment.comment.issue.projectId,
+  });
 
   if (!allowed) {
     return new NextResponse("Forbidden", {

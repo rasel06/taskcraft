@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser, canAccessTeam } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
+import { isAllowed } from "@/lib/policy";
 import { getTeamIssues, getCycleIssues, getClosedIssueStatusLookup } from "@/lib/data";
 import { AccessDenied } from "@/components/shared/access-denied";
 import { Board } from "@/components/board/board";
@@ -35,7 +36,7 @@ export default async function CycleDetailPage({
   if (!cycle || cycle.teamId !== teamId) notFound();
 
   const user = await getCurrentUser();
-  const allowed = await canAccessTeam(teamId, user);
+  const allowed = await isAllowed(user, { action: "team.read", teamId });
   if (!allowed) {
     return (
       <div className="flex flex-1 flex-col">
@@ -48,8 +49,8 @@ export default async function CycleDetailPage({
   }
 
   const [cycleIssues, teamIssues] = await Promise.all([
-    getCycleIssues(cycleId, user?.id),
-    getTeamIssues(teamId, user?.id),
+    getCycleIssues(cycleId, user),
+    getTeamIssues(teamId, user),
   ]);
   const isClosed = await getClosedIssueStatusLookup(cycleIssues.map((i) => i.projectId));
   const closedCount = cycleIssues.filter((i) => isClosed(i.projectId, i.status)).length;

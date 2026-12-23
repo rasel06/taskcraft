@@ -4,6 +4,8 @@ export interface UserLite {
   email: string;
   avatarUrl: string | null;
   role: { id: string; name: string } | null;
+  // Set on the workspace directory (getAllUsers): who can be assigned where.
+  teamIds?: string[];
 }
 
 export interface MemberDetail extends UserLite {
@@ -48,6 +50,7 @@ export interface ProjectOverview {
   memberCount: number;
   memberIds: string[];
   canManage: boolean;
+  canDelete: boolean;
   team: { id: string; name: string; identifier: string; color: string; icon: string };
   lead: { id: string; name: string; avatarUrl: string | null };
 }
@@ -63,4 +66,5 @@ export interface TeamWithProjects {
   projects: ProjectLite[];
   memberIds: string[];
   lead: { id: string; name: string; avatarUrl: string | null } | null;
+  canManage: boolean;
 }

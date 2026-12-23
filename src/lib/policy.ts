@@ -14,6 +14,12 @@ function scopeOf(user: PolicyUser, key: ActionKey): Scope | undefined {
   return user ? parseGrants(user.role?.permissions)[key] : undefined;
 }
 
+// Whether the role allows an action on anything at all. Enough for workspace-wide
+// actions and for showing a menu; a specific record still needs isAllowed().
+export function hasGrant(user: PolicyUser, key: ActionKey): boolean {
+  return scopeOf(user, key) !== undefined;
+}
+
 function teamsInScope(user: PolicyUser, key: ActionKey): Prisma.TeamWhereInput {
   const scope = scopeOf(user, key);
   if (!user || !scope) return NOTHING;
@@ -26,7 +32,10 @@ function projectsInScope(user: PolicyUser, key: ActionKey): Prisma.ProjectWhereI
   const scope = scopeOf(user, key);
   if (!user || !scope) return NOTHING;
   if (scope === "all") return {};
-  const own: Prisma.ProjectWhereInput = { creatorId: user.id };
+  // The lead may see and edit a project they didn't create. Anything else, such
+  // as deleting it, is the creator's alone unless the role grants a wider scope.
+  const own: Prisma.ProjectWhereInput =
+    key === "project.read" || key === "project.update" ? { OR: [{ creatorId: user.id }, { leadId: user.id }] } : { creatorId: user.id };
   return scope === "own" ? own : { OR: [own, { team: { members: { some: { userId: user.id } } } }] };
 }
 
@@ -105,7 +114,7 @@ export type AccessRequest =
 
 export async function isAllowed(user: PolicyUser, request: AccessRequest): Promise<boolean> {
   // Skips the query, and denies signed-out users and roles without the grant.
-  if (!scopeOf(user, request.action)) return false;
+  if (!hasGrant(user, request.action)) return false;
 
   switch (request.action) {
     case "team.read":

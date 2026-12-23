@@ -9,12 +9,22 @@ if (!url || !new URL(url).pathname.endsWith("_test")) {
 }
 process.env.DATABASE_URL = url;
 
+// Never notify real people from a test run.
+delete process.env.TELEGRAM_BOT_TOKEN;
+delete process.env.SLACK_WEBHOOK_URL;
+globalThis.fetch = async () => {
+  throw new Error("Network access is blocked in tests");
+};
+
+const STUBS = { "next/headers": "headers", "next/cache": "cache", "next/navigation": "navigation" };
+
 const src = new URL("../src/", import.meta.url);
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (STUBS[specifier]) return nextResolve(new URL(`./stubs/${STUBS[specifier]}.mjs`, import.meta.url).href, context);
     if (!specifier.startsWith("@/")) return nextResolve(specifier, context);
-    const file = new URL(`${specifier.slice(2)}.ts`, src);
-    return nextResolve(existsSync(file) ? file.href : specifier, context);
+    const file = [".ts", "/index.ts"].map((end) => new URL(specifier.slice(2) + end, src)).find((url) => existsSync(url));
+    return nextResolve(file?.href ?? specifier, context);
   },
 });

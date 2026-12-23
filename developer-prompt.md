@@ -175,11 +175,12 @@ The sections above are the original build prompt. The live application has since
 - In the New Project form, the Project Lead and Members pickers are mutually exclusive: picking someone as lead removes them from the members list and vice versa (the backend still always includes the lead as an ADMIN project member under the hood).
 - The Team Settings "Team lead" dropdown lists every workspace user, not just existing team members (matching what the backend already allowed).
 
-### CRUD permissions (foundation only, not enforced yet)
-- `src/lib/grants.ts` lists every resource, its actions and the scopes each offers. Grants are stored in `WorkspaceRole.permissions` as `resource.action:scope`. Scopes nest: Own < Member < All. For projects, Own is the user who created the project (`Project.creatorId`) and Member is any member of the project's team.
-- `src/lib/policy.ts` turns grants into Prisma filters used for both lists and single-record checks. `authorize()` in `src/lib/auth.ts` is the Server Action guard. Missing or unknown grants deny.
-- Nothing calls `authorize()` yet: the older permission keys in `src/lib/permissions.ts` still decide access until roles are given grants.
-- `npm test` covers every action, scope and relationship.
+### CRUD permissions
+- `src/lib/grants.ts` lists every resource, its actions and the scopes each offers. Grants are stored in `WorkspaceRole.permissions` as `resource.action:scope`. Scopes nest: Own < Member < All. For projects, Own is the user who created the project (`Project.creatorId`) and Member is any member of the project's team. The project's lead may also read and edit it, but deleting is the creator's alone unless the role grants `project.delete` as Member or All.
+- `src/lib/policy.ts` turns grants into Prisma filters used for both lists and single-record checks. `authorize()` in `src/lib/auth.ts` guards every Server Action, and pages, search, reports and upload routes use the same filters. Missing or unknown grants deny.
+- The older keys in `src/lib/permissions.ts` no longer decide access; they are kept so the previous app version can be restored. Run the backfill before deploying this version, or nobody has access.
+- Assignees must be in the project's team, and an issue's milestone and cycle must belong to its project and team. Someone who can manage members and roles must always remain.
+- `npm test` covers every action, scope and relationship, and fails when a new Server Action has no permission check.
 - `npm run db:backfill` (dry run) reports how existing roles, users and projects will change and writes `backfill-plan.json` for review; `npm run db:backfill -- --apply backfill-plan.json` writes only what the reviewed plan says. Old permission keys are kept.
 
 ### Project statuses (database driven)

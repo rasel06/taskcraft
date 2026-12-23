@@ -5,7 +5,8 @@ import path from "path";
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser, canAccessProject } from "@/lib/auth";
+import { authorize, getCurrentUser } from "@/lib/auth";
+import { projectWhere } from "@/lib/policy";
 import { isAllowedAttachment, MAX_ATTACHMENT_SIZE } from "@/lib/attachments";
 import { dispatchNotification, singleRecipient, appUrl } from "@/lib/notify";
 import { commentReplyMessage } from "@/lib/notify/templates";
@@ -37,17 +38,11 @@ function activitySnippet(body: string, attachmentCount: number) {
 }
 
 async function requireCommentAccess(issueId: string) {
-  const user = await getCurrentUser();
-  if (!user) throw new Error("Not signed in");
-
-  const issue = await prisma.issue.findUnique({
+  const user = await authorize({ action: "comment.create", issueId });
+  const issue = await prisma.issue.findUniqueOrThrow({
     where: { id: issueId },
     select: { projectId: true },
   });
-  if (!issue) throw new Error("Issue not found");
-  if (!(await canAccessProject(issue.projectId, user))) {
-    throw new Error("You don't have permission to discuss this issue");
-  }
   return { user, projectId: issue.projectId };
 }
 
@@ -186,15 +181,12 @@ export async function updateComment(commentId: string, body: string) {
   const text = body.trim();
   if (!text) throw new Error("Comment can't be empty");
 
-  const user = await getCurrentUser();
-  if (!user) throw new Error("Not signed in");
+  const user = await authorize({ action: "comment.update", commentId });
 
   const existing = await prisma.issueComment.findUnique({
     where: { id: commentId },
   });
   if (!existing) throw new Error("Comment not found");
-  if (existing.userId !== user.id)
-    throw new Error("You can only edit your own comments");
   if (existing.body === text) return existing;
 
   const comment = await prisma.$transaction(async (tx) => {
@@ -220,8 +212,7 @@ export async function updateComment(commentId: string, body: string) {
 }
 
 export async function deleteComment(commentId: string) {
-  const user = await getCurrentUser();
-  if (!user) throw new Error("Not signed in");
+  const user = await authorize({ action: "comment.delete", commentId });
 
   const existing = await prisma.issueComment.findUnique({
     where: { id: commentId },
@@ -235,10 +226,6 @@ export async function deleteComment(commentId: string) {
   });
 
   if (!existing) throw new Error("Comment not found");
-
-  if (existing.userId !== user.id) {
-    throw new Error("You can only delete your own comments");
-  }
 
   await prisma.$transaction(async (tx) => {
     await tx.issueComment.delete({
@@ -266,6 +253,8 @@ export async function deleteComment(commentId: string) {
 export async function markIssueViewed(issueId: string) {
   const user = await getCurrentUser();
   if (!user) return;
+  const visible = await prisma.issue.count({ where: { id: issueId, project: projectWhere(user, "project.read") } });
+  if (visible === 0) return;
   await prisma.issueLastView.upsert({
     where: { issueId_userId: { issueId, userId: user.id } },
     create: { issueId, userId: user.id },
