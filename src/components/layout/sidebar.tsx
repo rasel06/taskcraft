@@ -71,8 +71,8 @@ export function Sidebar({
     });
   }
 
-  const allProjects = teams.flatMap((t) =>
-    t.projects.map((p) => ({ ...p, teamIdentifier: t.identifier })),
+  const issueProjects = teams.flatMap((t) =>
+    t.projects.filter((p) => p.canCreateIssue).map((p) => ({ ...p, teamIdentifier: t.identifier })),
   );
 
   const manageLinks = [
@@ -124,24 +124,26 @@ export function Sidebar({
       <div className={cn("flex flex-col gap-2 px-3 pt-3", collapsed && "px-2")}>
         <SearchModal teamIdentifiers={teams.map((t) => t.identifier)} collapsed={collapsed} />
         <div className={cn("flex gap-1.5", collapsed && "flex-col")}>
-          <CreateIssueDialog
-            projects={allProjects}
-            users={users}
-            trigger={
-              collapsed ? (
-                <Button variant="secondary" size="sm" className="w-full px-0" title="New issue">
-                  <Plus className="h-3.5 w-3.5" />
-                </Button>
-              ) : (
-                <Button variant="secondary" size="sm" className="flex-1">
-                  <Plus className="h-3.5 w-3.5" /> Issue
-                </Button>
-              )
-            }
-          />
+          {issueProjects.length > 0 && (
+            <CreateIssueDialog
+              projects={issueProjects}
+              users={users}
+              trigger={
+                collapsed ? (
+                  <Button variant="secondary" size="sm" className="w-full px-0" title="New issue">
+                    <Plus className="h-3.5 w-3.5" />
+                  </Button>
+                ) : (
+                  <Button variant="secondary" size="sm" className="flex-1">
+                    <Plus className="h-3.5 w-3.5" /> Issue
+                  </Button>
+                )
+              }
+            />
+          )}
           {permissions?.canCreateProjects && (
             <CreateProjectDrawer
-              teams={teams}
+              teams={teams.filter((t) => t.canCreateProject)}
               users={users}
               issueStatusPresets={issueStatusPresets ?? []}
               trigger={

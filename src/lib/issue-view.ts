@@ -16,4 +16,5 @@ export interface IssueView {
   attachments: IssueAttachment[];
   commentCount: number;
   hasNewDiscussion: boolean;
+  canEdit: boolean;
 }

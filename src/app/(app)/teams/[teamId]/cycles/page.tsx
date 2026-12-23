@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
-import { isAllowed } from "@/lib/policy";
+import { isAllowed, teamWhere } from "@/lib/policy";
 import { getTeamCycles } from "@/lib/data";
 import { AccessDenied } from "@/components/shared/access-denied";
 import { CycleFormDialog } from "@/components/team/cycle-form-dialog";
@@ -19,7 +19,17 @@ const STATUS_DOT: Record<CycleStatus, string> = {
   Completed: "bg-emerald-500",
 };
 
-function CycleRow({ cycle, teamId }: { cycle: CycleOverview; teamId: string }) {
+function CycleRow({
+  cycle,
+  teamId,
+  canUpdate,
+  canDelete,
+}: {
+  cycle: CycleOverview;
+  teamId: string;
+  canUpdate: boolean;
+  canDelete: boolean;
+}) {
   const pct = cycle.issueCount ? Math.round((cycle.completedCount / cycle.issueCount) * 100) : 0;
   const label = cycle.name?.trim() || `Cycle ${cycle.number}`;
   return (
@@ -37,18 +47,22 @@ function CycleRow({ cycle, teamId }: { cycle: CycleOverview; teamId: string }) {
         </div>
         <span className="w-8 text-right text-xs text-faint-foreground">{pct}%</span>
       </div>
-      <div className="flex items-center gap-2 border-l border-border pl-3">
-        <CycleFormDialog
-          teamId={teamId}
-          cycle={cycle}
-          trigger={
-            <button className="text-muted-foreground hover:text-foreground" title="Edit cycle">
-              <Pencil className="h-3.5 w-3.5" />
-            </button>
-          }
-        />
-        <DeleteCycleDialog cycleId={cycle.id} label={label} />
-      </div>
+      {(canUpdate || canDelete) && (
+        <div className="flex items-center gap-2 border-l border-border pl-3">
+          {canUpdate && (
+            <CycleFormDialog
+              teamId={teamId}
+              cycle={cycle}
+              trigger={
+                <button className="text-muted-foreground hover:text-foreground" title="Edit cycle">
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+              }
+            />
+          )}
+          {canDelete && <DeleteCycleDialog cycleId={cycle.id} label={label} />}
+        </div>
+      )}
     </div>
   );
 }
@@ -60,7 +74,13 @@ export default async function TeamCyclesPage({ params }: { params: Promise<{ tea
 
   const user = await getCurrentUser();
   const allowed = await isAllowed(user, { action: "team.read", teamId });
-  const cycles = allowed ? await getTeamCycles(teamId) : [];
+  const [cycles, canCreate, canUpdate, canDelete] = await Promise.all([
+    allowed ? getTeamCycles(teamId) : [],
+    isAllowed(user, { action: "cycle.create", teamId }),
+    // The same answer for every cycle in the team.
+    prisma.team.count({ where: { id: teamId, AND: teamWhere(user, "cycle.update") } }),
+    prisma.team.count({ where: { id: teamId, AND: teamWhere(user, "cycle.delete") } }),
+  ]);
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
@@ -68,7 +88,7 @@ export default async function TeamCyclesPage({ params }: { params: Promise<{ tea
         <h1 className="text-sm font-semibold text-foreground">{team.name}</h1>
         {team.isPrivate && <Lock className="h-3.5 w-3.5 text-faint-foreground" />}
         <span className="text-sm text-faint-foreground">Cycles</span>
-        {allowed && (
+        {canCreate && (
           <div className="ml-auto">
             <CycleFormDialog
               teamId={teamId}
@@ -100,7 +120,7 @@ export default async function TeamCyclesPage({ params }: { params: Promise<{ tea
                   {status}
                 </div>
                 {group.map((c) => (
-                  <CycleRow key={c.id} cycle={c} teamId={teamId} />
+                  <CycleRow canUpdate={canUpdate > 0} canDelete={canDelete > 0} key={c.id} cycle={c} teamId={teamId} />
                 ))}
               </div>
             );

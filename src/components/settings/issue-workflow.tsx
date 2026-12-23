@@ -36,6 +36,7 @@ import {
   type IssueStatusDef,
   type IssueStatusPresetDef,
 } from "@/lib/project-status";
+import type { StatusAccess } from "@/lib/policy";
 import { cn } from "@/lib/utils";
 
 const CATEGORY_LABEL: Record<string, string> = Object.fromEntries(PROJECT_STATUS_CATEGORIES.map((c) => [c.key, c.label]));
@@ -96,16 +97,16 @@ function IconButton({
   );
 }
 
-// ---- Preset library (admin) -------------------------------------------------
+// ---- Preset library -------------------------------------------------
 
 export function IssueStatusPresetLibrary({
   presets,
   usage,
-  canManage,
+  access,
 }: {
   presets: IssueStatusPresetDef[];
   usage: Record<string, number>;
-  canManage: boolean;
+  access: StatusAccess;
 }) {
   const router = useRouter();
   const { ordered, setOrder } = useOptimisticStatusOrder(presets);
@@ -131,7 +132,7 @@ export function IssueStatusPresetLibrary({
       setOrder(next);
       run(() => reorderIssueStatusPresets(next), "Order updated");
     },
-    canManage && !busy,
+    access.update && !busy,
   );
 
   return (
@@ -141,7 +142,7 @@ export function IssueStatusPresetLibrary({
           The statuses projects can use. Edits here apply to every project that uses the status. &ldquo;New projects&rdquo;
           marks the ones ticked by default when a project is created.
         </p>
-        {canManage && (
+        {access.create && (
           <StatusFormDialog
             kind="issue"
             title="New status preset"
@@ -171,7 +172,7 @@ export function IssueStatusPresetLibrary({
               )}
               style={{ borderLeftColor: p.color }}
             >
-              {canManage && <GripVertical className="-ml-1 h-4 w-4 shrink-0 cursor-grab text-faint-foreground" />}
+              {access.update && <GripVertical className="-ml-1 h-4 w-4 shrink-0 cursor-grab text-faint-foreground" />}
               <span className="w-4 text-xs tabular-nums text-faint-foreground">{i + 1}</span>
               <ProjectStatusIcon status={{ ...p, isDefault: false }} className="h-4 w-4" />
               <div className="flex min-w-0 flex-1 flex-col">
@@ -184,12 +185,12 @@ export function IssueStatusPresetLibrary({
                 New projects
                 <Switch
                   checked={p.preselected}
-                  disabled={!canManage || busy}
+                  disabled={!access.update || busy}
                   onCheckedChange={(v) => run(() => setIssueStatusPresetPreselected(p.id, v))}
                 />
               </label>
-              {canManage && (
-                <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1">
+                {access.update && (
                   <StatusFormDialog
                     kind="issue"
                     status={p}
@@ -206,6 +207,8 @@ export function IssueStatusPresetLibrary({
                       </IconButton>
                     }
                   />
+                )}
+                {access.delete && (
                   <IconButton
                     danger
                     title={used > 0 ? "In use by projects — remove it from their workflows first" : "Delete"}
@@ -214,16 +217,16 @@ export function IssueStatusPresetLibrary({
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </IconButton>
-                </div>
-              )}
+                )}
+              </div>
             </li>
           );
         })}
       </ol>
-      {canManage ? (
+      {access.update ? (
         <p className="text-xs text-faint-foreground">Drag rows to change the order used when picking statuses.</p>
       ) : (
-        <p className="text-xs text-faint-foreground">Only admins can change status presets.</p>
+        <p className="text-xs text-faint-foreground">Your role doesn&apos;t allow changing status presets.</p>
       )}
 
       <Dialog open={!!deleting} onOpenChange={(open) => !open && setDeleting(null)}>
@@ -254,20 +257,20 @@ export function IssueStatusPresetLibrary({
   );
 }
 
-// ---- One project's workflow (admin) ------------------------------------------
+// ---- One project's workflow ------------------------------------------
 
 export function ProjectWorkflowEditor({
   projectId,
   statuses,
   presets,
   usage,
-  canManage,
+  access,
 }: {
   projectId: string;
   statuses: IssueStatusDef[];
   presets: IssueStatusPresetDef[];
   usage: Record<string, number>;
-  canManage: boolean;
+  access: StatusAccess;
 }) {
   const router = useRouter();
   const { busy, reorder, makeDefault } = useStatusMutations("issue", projectId);
@@ -281,7 +284,7 @@ export function ProjectWorkflowEditor({
       setOrder(next);
       reorder(next);
     },
-    canManage && !busy,
+    access.update && !busy,
   );
 
   async function add(presetId: string) {
@@ -314,7 +317,7 @@ export function ProjectWorkflowEditor({
               )}
               style={{ borderLeftColor: s.color }}
             >
-              {canManage && <GripVertical className="-ml-1 h-4 w-4 shrink-0 cursor-grab text-faint-foreground" />}
+              {access.update && <GripVertical className="-ml-1 h-4 w-4 shrink-0 cursor-grab text-faint-foreground" />}
               <span className="w-4 text-xs tabular-nums text-faint-foreground">{i + 1}</span>
               <ProjectStatusIcon status={s} className="h-4 w-4" />
               <div className="flex min-w-0 flex-1 flex-col">
@@ -330,8 +333,8 @@ export function ProjectWorkflowEditor({
                   {CATEGORY_LABEL[s.category]} · {count} issue{count === 1 ? "" : "s"}
                 </span>
               </div>
-              {canManage && (
-                <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1">
+                {access.update && (
                   <IconButton
                     title={s.isDefault ? "Default status for new issues" : "Make default for new issues"}
                     disabled={s.isDefault || busy}
@@ -339,6 +342,8 @@ export function ProjectWorkflowEditor({
                   >
                     <Star className={cn("h-3.5 w-3.5", s.isDefault && "fill-amber-400 text-amber-400")} />
                   </IconButton>
+                )}
+                {access.delete && (
                   <DeleteStatusDialog
                     kind="issue"
                     projectId={projectId}
@@ -352,14 +357,14 @@ export function ProjectWorkflowEditor({
                       </IconButton>
                     }
                   />
-                </div>
-              )}
+                )}
+              </div>
             </li>
           );
         })}
       </ol>
 
-      {canManage ? (
+      {access.update ? (
         <div className="flex flex-wrap items-center gap-3">
           <Select value="" onValueChange={add} disabled={adding || available.length === 0}>
             <SelectTrigger className="h-8 w-64 text-xs">
@@ -379,7 +384,7 @@ export function ProjectWorkflowEditor({
           </span>
         </div>
       ) : (
-        <p className="text-xs text-faint-foreground">Only admins can change a project&apos;s workflow.</p>
+        <p className="text-xs text-faint-foreground">Your role doesn&apos;t allow changing this workflow.</p>
       )}
     </div>
   );

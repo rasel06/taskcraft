@@ -48,13 +48,15 @@ export default async function CycleDetailPage({
     );
   }
 
-  const [cycleIssues, teamIssues] = await Promise.all([
+  const [cycleIssues, teamIssues, canUpdate, canDelete] = await Promise.all([
     getCycleIssues(cycleId, user),
     getTeamIssues(teamId, user),
+    isAllowed(user, { action: "cycle.update", cycleId }),
+    isAllowed(user, { action: "cycle.delete", cycleId }),
   ]);
   const isClosed = await getClosedIssueStatusLookup(cycleIssues.map((i) => i.projectId));
   const closedCount = cycleIssues.filter((i) => isClosed(i.projectId, i.status)).length;
-  const availableIssues = teamIssues.filter((i) => i.cycleId !== cycleId);
+  const availableIssues = teamIssues.filter((i) => i.cycleId !== cycleId && (canUpdate || i.canEdit));
   const status = cycleStatus(cycle.startDate, cycle.targetDate);
   const label = cycle.name?.trim() || `Cycle ${cycle.number}`;
   const pct = cycleIssues.length
@@ -87,16 +89,20 @@ export default async function CycleDetailPage({
           <h1 className="text-sm font-semibold text-foreground">{label}</h1>
           <span className="rounded bg-accent px-1.5 py-0.5 text-[10px] text-muted-foreground">{status}</span>
           <div className="ml-auto flex items-center gap-2.5">
-            <CycleFormDialog
-              teamId={teamId}
-              cycle={overview}
-              trigger={
-                <button className="text-muted-foreground hover:text-foreground" title="Edit cycle">
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
-              }
-            />
-            <DeleteCycleDialog cycleId={cycle.id} label={label} redirectTo={`/teams/${teamId}/cycles`} />
+            {canUpdate && (
+              <CycleFormDialog
+                teamId={teamId}
+                cycle={overview}
+                trigger={
+                  <button className="text-muted-foreground hover:text-foreground" title="Edit cycle">
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                }
+              />
+            )}
+            {canDelete && (
+              <DeleteCycleDialog cycleId={cycle.id} label={label} redirectTo={`/teams/${teamId}/cycles`} />
+            )}
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -112,7 +118,7 @@ export default async function CycleDetailPage({
         </div>
       </header>
 
-      <CycleIssuesManager cycleId={cycle.id} cycleIssues={cycleIssues} availableIssues={availableIssues} />
+      <CycleIssuesManager cycleId={cycle.id} cycleIssues={cycleIssues} availableIssues={availableIssues} canUpdate={canUpdate} />
 
       <Board issues={cycleIssues} showProject />
     </div>

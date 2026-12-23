@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
-import { hasGrant } from "@/lib/policy";
+import { statusAccess, type StatusAccess } from "@/lib/policy";
 import {
   getVisibleTeams,
   getProjectStatuses,
@@ -30,14 +30,14 @@ export default async function ProjectStatusesPage({
 }) {
   const [{ tab: tabParam, project: requested }, currentUser] = await Promise.all([searchParams, getCurrentUser()]);
   const tab: Tab = TABS.some((t) => t.key === tabParam) ? (tabParam as Tab) : "workflows";
-  const canManageIssue = hasGrant(currentUser, "issue_status.update");
+  const issueAccess = statusAccess(currentUser, "issue_status");
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
         <h1 className="text-sm font-semibold text-foreground">Statuses</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Issue statuses are chosen per project from a shared preset library. Only admins can change them.
+          Issue statuses are chosen per project from a shared preset library.
         </p>
       </div>
 
@@ -60,20 +60,20 @@ export default async function ProjectStatusesPage({
         ))}
       </nav>
 
-      {tab === "workflows" && <WorkflowsTab requested={requested} canManage={canManageIssue} user={currentUser} />}
-      {tab === "presets" && <PresetsTab canManage={canManageIssue} />}
-      {tab === "lifecycle" && <LifecycleTab canManage={hasGrant(currentUser, "project_status.update")} />}
+      {tab === "workflows" && <WorkflowsTab requested={requested} access={issueAccess} user={currentUser} />}
+      {tab === "presets" && <PresetsTab access={issueAccess} />}
+      {tab === "lifecycle" && <LifecycleTab access={statusAccess(currentUser, "project_status")} />}
     </div>
   );
 }
 
 async function WorkflowsTab({
   requested,
-  canManage,
+  access,
   user,
 }: {
   requested?: string;
-  canManage: boolean;
+  access: StatusAccess;
   user: Awaited<ReturnType<typeof getCurrentUser>>;
 }) {
   const teams = await getVisibleTeams(user);
@@ -99,25 +99,25 @@ async function WorkflowsTab({
         statuses={byProject[selected.id] ?? []}
         presets={presets}
         usage={usage}
-        canManage={canManage}
+        access={access}
       />
     </div>
   );
 }
 
-async function PresetsTab({ canManage }: { canManage: boolean }) {
+async function PresetsTab({ access }: { access: StatusAccess }) {
   const [presets, usage] = await Promise.all([getIssueStatusPresets(), getIssueStatusPresetUsage()]);
-  return <IssueStatusPresetLibrary presets={presets} usage={usage} canManage={canManage} />;
+  return <IssueStatusPresetLibrary presets={presets} usage={usage} access={access} />;
 }
 
-async function LifecycleTab({ canManage }: { canManage: boolean }) {
+async function LifecycleTab({ access }: { access: StatusAccess }) {
   const [statuses, usage] = await Promise.all([getProjectStatuses(), getProjectStatusUsage()]);
   return (
     <div className="flex flex-col gap-3">
       <p className="max-w-2xl text-sm text-muted-foreground">
         The lifecycle every project moves through, in order. The starred status is given to new projects.
       </p>
-      <WorkflowStatusesManager kind="project" statuses={statuses} usage={usage} canManage={canManage} />
+      <WorkflowStatusesManager kind="project" statuses={statuses} usage={usage} access={access} />
     </div>
   );
 }

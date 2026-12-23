@@ -14,11 +14,13 @@ export function ProjectHeaderControls({
   status,
   priority,
   statuses,
+  canEdit,
 }: {
   projectId: string;
   status: string;
   priority: string;
   statuses: ProjectStatusDef[];
+  canEdit: boolean;
 }) {
   const router = useRouter();
 
@@ -26,6 +28,7 @@ export function ProjectHeaderControls({
     <div className="flex items-center gap-2">
       <Select
         value={status}
+        disabled={!canEdit}
         onValueChange={async (v) => {
           try {
             await updateProject(projectId, { status: v });
@@ -56,9 +59,14 @@ export function ProjectHeaderControls({
 
       <Select
         value={priority}
+        disabled={!canEdit}
         onValueChange={async (v) => {
-          await updateProject(projectId, { priority: v });
-          router.refresh();
+          try {
+            await updateProject(projectId, { priority: v });
+            router.refresh();
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Failed to update priority");
+          }
         }}
       >
         <SelectTrigger className="h-7 w-auto gap-1.5 text-xs">

@@ -51,6 +51,7 @@ import {
   moveStatusId,
 } from "@/components/settings/workflow-statuses";
 import type { IssueStatusDef } from "@/lib/project-status";
+import type { StatusAccess } from "@/lib/policy";
 import { cn } from "@/lib/utils";
 import type { IssueView } from "@/lib/issue-view";
 
@@ -89,7 +90,7 @@ export function Board({
   const { isCollapsed, toggle: toggleCollapsed, setMany: setCollapsed } = useCollapsedIssues();
   const project = useProjectIssueStatuses(projectId);
   const mergedColumns = useIssueStatusColumns(projectId ? [] : issues.map((i) => i.projectId));
-  const canManage = project.canManage;
+  const canManage = !!projectId && project.access.update;
   const { ordered: statuses, setOrder } = useOptimisticStatusOrder(projectId ? project.statuses : mergedColumns);
   const { reorder } = useStatusMutations("issue", projectId);
   // Column drag (reordering statuses) is separate from card drag (moving an issue).
@@ -331,15 +332,15 @@ export function Board({
                 {groupBy === "status" && <StatusIcon status={key} projectId={projectId} />}
                 {key}
                 <span className="ml-auto text-faint-foreground">{list.length}</span>
-                {groupBy === "status" && canManage && (
-                  <StatusColumnMenu projectId={projectId!} status={statusDef} statuses={statuses} />
+                {groupBy === "status" && !!projectId && (canManage || project.access.delete) && (
+                  <StatusColumnMenu projectId={projectId} status={statusDef} statuses={statuses} access={project.access} />
                 )}
               </div>
               <div className="flex flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
                 {list.map((issue) => (
                   <div
                     key={issue.id}
-                    draggable
+                    draggable={issue.canEdit}
                     onDragStart={() => setDragIssueId(issue.id)}
                   >
                     <IssueCard
@@ -363,7 +364,7 @@ export function Board({
   );
 }
 
-// Adds a status from the preset library as a new column (admins only).
+// Adds a status from the preset library as a new column.
 function AddStatusFromPresets({ projectId, statuses }: { projectId: string; statuses: IssueStatusDef[] }) {
   const router = useRouter();
   const { presets } = useProjectIssueStatuses(projectId);
@@ -418,16 +419,18 @@ function AddStatusFromPresets({ projectId, statuses }: { projectId: string; stat
 }
 
 // Column header menu for managing a project's issue status from its board.
-// Only rendered for admins (manage_issue_statuses); the server actions check
-// this again. Names and colors are edited in the preset library.
+// Only shows what the user's role allows; the server actions check it again.
+// Names and colors are edited in the preset library.
 function StatusColumnMenu({
   projectId,
   status,
   statuses,
+  access,
 }: {
   projectId: string;
   status?: IssueStatusDef;
   statuses: IssueStatusDef[];
+  access: StatusAccess;
 }) {
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const { busy, move, makeDefault } = useStatusMutations("issue", projectId);
@@ -450,19 +453,25 @@ function StatusColumnMenu({
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem disabled={index <= 0} onSelect={() => move(statuses, index, -1)}>
-            <ArrowLeft className="h-3.5 w-3.5" /> Move left
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={index >= statuses.length - 1} onSelect={() => move(statuses, index, 1)}>
-            <ArrowRight className="h-3.5 w-3.5" /> Move right
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={status.isDefault} onSelect={() => makeDefault(status)}>
-            <Star className="h-3.5 w-3.5" /> {status.isDefault ? "Default for new issues" : "Make default"}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => setDeleteOpen(true)} className="text-red-600 focus:text-red-600">
-            <Trash2 className="h-3.5 w-3.5" /> Remove from project
-          </DropdownMenuItem>
+          {access.update && (
+            <>
+              <DropdownMenuItem disabled={index <= 0} onSelect={() => move(statuses, index, -1)}>
+                <ArrowLeft className="h-3.5 w-3.5" /> Move left
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={index >= statuses.length - 1} onSelect={() => move(statuses, index, 1)}>
+                <ArrowRight className="h-3.5 w-3.5" /> Move right
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={status.isDefault} onSelect={() => makeDefault(status)}>
+                <Star className="h-3.5 w-3.5" /> {status.isDefault ? "Default for new issues" : "Make default"}
+              </DropdownMenuItem>
+            </>
+          )}
+          {access.update && access.delete && <DropdownMenuSeparator />}
+          {access.delete && (
+            <DropdownMenuItem onSelect={() => setDeleteOpen(true)} className="text-red-600 focus:text-red-600">
+              <Trash2 className="h-3.5 w-3.5" /> Remove from project
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <DeleteStatusDialog

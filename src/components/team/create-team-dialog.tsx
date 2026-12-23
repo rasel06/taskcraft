@@ -276,7 +276,7 @@ export function CreateTeamDialog({
             <FormSection title="Setup">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="Team lead" htmlFor="team-lead">
-                  <Select value={leadId} onValueChange={setLeadId}>
+                  <Select value={leadId} onValueChange={setLeadId} disabled={!!team && !team.canChangeLead}>
                     <SelectTrigger id="team-lead">
                       <SelectValue />
                     </SelectTrigger>

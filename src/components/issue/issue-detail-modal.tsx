@@ -100,6 +100,7 @@ export function IssueDetailModal({
   currentUser,
   canDelete = false,
   canEdit = false,
+  canComment = false,
   editBlockedReason,
   initialTab = "discussion",
 }: {
@@ -110,6 +111,7 @@ export function IssueDetailModal({
   // Whether the current user may edit this issue (see getIssueEditAccess);
   // the server enforces the same rule.
   canEdit?: boolean;
+  canComment?: boolean;
   editBlockedReason?: string | null;
   initialTab?: "discussion" | "activity";
 }) {
@@ -425,6 +427,7 @@ export function IssueDetailModal({
                     issueId={issue.id}
                     comments={comments}
                     currentUser={currentUser}
+                    canComment={canComment}
                   />
                 </TabsContent>
                 <TabsContent value="activity">

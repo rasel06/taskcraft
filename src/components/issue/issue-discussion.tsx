@@ -38,6 +38,9 @@ export interface IssueCommentEntry {
   parentId: string | null;
   user: { id: string; name: string; avatarUrl: string | null } | null;
   attachments: IssueCommentAttachmentEntry[];
+  // Unset on a comment just posted, until the page reloads its data.
+  canEdit?: boolean;
+  canDelete?: boolean;
 }
 
 interface PendingAttachment {
@@ -226,10 +229,12 @@ export function IssueDiscussion({
   issueId,
   comments,
   currentUser,
+  canComment,
 }: {
   issueId: string;
   comments: IssueCommentEntry[];
   currentUser?: { id: string; name: string; avatarUrl: string | null };
+  canComment: boolean;
 }) {
   const router = useRouter();
   const [localComments, setLocalComments] = React.useState(comments);
@@ -535,14 +540,16 @@ export function IssueDiscussion({
                   isOwn && "flex-row-reverse",
                 )}
               >
-                <button
-                  type="button"
-                  onClick={() => startReply(c.id)}
-                  className="font-medium hover:text-foreground"
-                >
-                  Reply
-                </button>
-                {isOwn && (
+                {canComment && (
+                  <button
+                    type="button"
+                    onClick={() => startReply(c.id)}
+                    className="font-medium hover:text-foreground"
+                  >
+                    Reply
+                  </button>
+                )}
+                {c.canEdit && (
                   <button
                     type="button"
                     onClick={() => startEdit(c)}
@@ -551,7 +558,7 @@ export function IssueDiscussion({
                     <Pencil className="h-3 w-3" /> Edit
                   </button>
                 )}
-                {isOwn && (
+                {c.canDelete && (
                   <button
                     type="button"
                     onClick={() => remove(c.id)}
@@ -649,63 +656,65 @@ export function IssueDiscussion({
         </div>
       ) : (
         <p className="py-6 text-center text-sm text-faint-foreground">
-          No comments yet. Start the discussion below.
+          {canComment ? "No comments yet. Start the discussion below." : "No comments yet."}
         </p>
       )}
 
-      <div className="flex flex-col gap-2 border-t border-border pt-3">
-        <Textarea
-          value={commentText}
-          onChange={(e) => setCommentText(e.target.value)}
-          placeholder="Write a comment..."
-          className="min-h-16 text-sm"
-        />
-        <AttachmentStaging
-          pending={commentAttachments}
-          onRemove={(id) =>
-            setCommentAttachments((prev) =>
-              prev.filter((p) => p.localId !== id),
-            )
-          }
-        />
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            title="Attach file"
-            onClick={() => commentFileInputRef.current?.click()}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <Paperclip className="h-4 w-4" />
-          </button>
-          <input
-            ref={commentFileInputRef}
-            type="file"
-            multiple
-            accept={ATTACHMENT_ACCEPT}
-            className="hidden"
-            onChange={(e) => {
-              const files = Array.from(e.target.files ?? []);
-              if (files.length)
-                uploadFiles(files, issueId, setCommentAttachments);
-              e.target.value = "";
-            }}
+      {canComment && (
+        <div className="flex flex-col gap-2 border-t border-border pt-3">
+          <Textarea
+            value={commentText}
+            onChange={(e) => setCommentText(e.target.value)}
+            placeholder="Write a comment..."
+            className="min-h-16 text-sm"
           />
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            onClick={submitTop}
-            disabled={
-              (!commentText.trim() &&
-                readyAttachments(commentAttachments).length === 0) ||
-              posting ||
-              commentAttachments.some((p) => p.uploading)
+          <AttachmentStaging
+            pending={commentAttachments}
+            onRemove={(id) =>
+              setCommentAttachments((prev) =>
+                prev.filter((p) => p.localId !== id),
+              )
             }
-          >
-            {posting ? "Posting..." : "Comment"}
-          </Button>
+          />
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              title="Attach file"
+              onClick={() => commentFileInputRef.current?.click()}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Paperclip className="h-4 w-4" />
+            </button>
+            <input
+              ref={commentFileInputRef}
+              type="file"
+              multiple
+              accept={ATTACHMENT_ACCEPT}
+              className="hidden"
+              onChange={(e) => {
+                const files = Array.from(e.target.files ?? []);
+                if (files.length)
+                  uploadFiles(files, issueId, setCommentAttachments);
+                e.target.value = "";
+              }}
+            />
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={submitTop}
+              disabled={
+                (!commentText.trim() &&
+                  readyAttachments(commentAttachments).length === 0) ||
+                posting ||
+                commentAttachments.some((p) => p.uploading)
+              }
+            >
+              {posting ? "Posting..." : "Comment"}
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

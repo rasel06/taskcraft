@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { after, before, beforeEach, test } from "node:test";
-import { ADMIN_GRANTS, MEMBER_GRANTS, parseGrants, serializeGrants, type Grants } from "@/lib/grants";
+import { ADMIN_GRANTS, MEMBER_GRANTS, serializeGrants, type Grants } from "@/lib/grants";
+import { removesLastAccessManager } from "@/lib/access-managers";
+import { getProjectIssues, getVisibleTeams } from "@/lib/data";
 import { prisma } from "@/lib/prisma";
 import * as issues from "@/actions/issues";
 import * as members from "@/actions/members";
@@ -83,7 +85,7 @@ test("every server action refuses signed-out users and roles without grants", as
     uploadIssueAttachment: [projectId, new FormData()], getIssueTimeline: [issue.id],
     uploadCommentAttachment: [issue.id, new FormData()], addComment: [issue.id, "x"], updateComment: [comment.id, "y"], deleteComment: [comment.id],
     listMembers: [], createMember: [details], updateMember: [ids.member, details], resetMemberPassword: [ids.member, "password1"], deleteMember: [ids.member],
-    createRole: [{ name: "x", permissions: [] }], updateRole: [memberRoleId, { name: "x" }], deleteRole: [memberRoleId],
+    createRole: [{ name: "x", permissions: {} }], updateRole: [memberRoleId, { name: "x" }], deleteRole: [memberRoleId],
     createStatus: ["project", status], updateStatus: ["project", "x", status], setDefaultStatus: ["project", "x"],
     reorderStatuses: ["project", []], deleteStatus: ["issue", "x", null, projectId],
     createIssueStatusPreset: [status], updateIssueStatusPreset: ["x", status], deleteIssueStatusPreset: ["x"],
@@ -162,14 +164,69 @@ test("a team member can't add people, and a new lead needs that right too", asyn
   await assert.rejects(teams.updateTeam(teamId, { leadId: ids.outsider }), DENIED);
 });
 
-test("editing a role keeps its grants, and nobody hands out more than they hold", async () => {
-  const hr: Grants = { ...MEMBER_GRANTS, "member.update": "all", "role.create": "all", "role.update": "all" };
+test("nobody edits a role beyond their own access, and cleaned grants are what gets saved", async () => {
+  const hr: Grants = { ...MEMBER_GRANTS, "member.read": "all", "member.update": "all", "role.read": "all", "role.create": "all", "role.update": "all" };
   const hrUser = await person("hr", await role("hr", hr));
   const adminRole = await role("admin", ADMIN_GRANTS);
+  const saved = async (id: string) => (await prisma.workspaceRole.findUniqueOrThrow({ where: { id } })).permissions;
   signIn(hrUser);
-  await roles.updateRole(memberRoleId, { permissions: [] });
-  assert.deepEqual(parseGrants((await prisma.workspaceRole.findUniqueOrThrow({ where: { id: memberRoleId } })).permissions), MEMBER_GRANTS);
-  await assert.rejects(roles.updateRole(adminRole, { permissions: [] }), /more permissions than your own/);
+
+  // Unknown actions and scopes are dropped, missing reads are added, and older keys stay for rollback.
+  const custom = await role("custom", MEMBER_GRANTS);
+  await prisma.workspaceRole.update({ where: { id: custom }, data: { permissions: `manage_teams,${serializeGrants(MEMBER_GRANTS)}` } });
+  await roles.updateRole(custom, { name: `renamed-${run}` });
+  assert.equal(await saved(custom), `manage_teams,${serializeGrants(MEMBER_GRANTS)}`);
+  await roles.updateRole(custom, { permissions: { "issue.update": "own", "comment.update": "all", "project.fly": "all" } as Grants });
+  assert.equal(await saved(custom), "manage_teams,project.read:own,issue.update:own");
+
+  await assert.rejects(roles.updateRole(custom, { permissions: { "issue.delete": "own" } }), /more permissions than your own/);
+  // The read this needs is wider than their own, even though the action isn't granted wider.
+  await assert.rejects(roles.createRole({ name: `wide-${run}`, permissions: { "project.read": "all" } }), /more permissions than your own/);
+  await assert.rejects(roles.updateRole(adminRole, { permissions: {} }), /more permissions than your own/);
   const details = { name: "hr", email: `hr-${run}@act.invalid`, bankId: run, fileNumber: run, mobile: run };
   await assert.rejects(members.updateMember(hrUser, { ...details, roleId: adminRole }), /more permissions than your own/);
+});
+
+test("the built-in Admin role can't be changed, even by an admin", async () => {
+  const adminRole = await role("boss", ADMIN_GRANTS);
+  const boss = await person("boss", adminRole);
+  signIn(boss);
+  const existing = await prisma.workspaceRole.findUnique({ where: { name: "Admin" } });
+  const builtIn = existing ?? (await prisma.workspaceRole.create({ data: { name: "Admin", isSystem: true, permissions: serializeGrants(ADMIN_GRANTS) } }));
+  if (!existing) roleIds.push(builtIn.id);
+  await assert.rejects(roles.updateRole(builtIn.id, { permissions: {} }), /can't be changed/);
+  await assert.rejects(roles.updateRole(builtIn.id, { name: "x" }), /can't be changed/);
+});
+
+test("flags sent to the browser match what the server allows", async () => {
+  await prisma.issue.create({ data: { id: `F-${run}`, number: 99, title: "x", projectId, creatorId: ids.creator } });
+  const expected = { creator: true, lead: true, member: false, powerless: false };
+  for (const [who, canEdit] of Object.entries(expected)) {
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: ids[who as keyof typeof expected] }, include: { role: true } });
+    assert.deepEqual((await getProjectIssues(projectId, user)).map((i) => i.canEdit), [canEdit], who);
+    const team = (await getVisibleTeams(user)).find((t) => t.id === teamId);
+    if (who === "powerless") assert.equal(team, undefined);
+    else {
+      assert.equal(team?.canCreateProject, false);
+      assert.equal(team?.projects.find((p) => p.id === projectId)?.canCreateIssue, true);
+    }
+  }
+});
+
+test("the last person who can manage members and roles keeps that access", () => {
+  const manager = { id: "admin", permissions: serializeGrants(ADMIN_GRANTS) };
+  const member = { id: "member", permissions: serializeGrants(MEMBER_GRANTS) };
+  const a = { id: "a", role: manager };
+  const b = { id: "b", role: manager };
+  const c = { id: "c", role: member };
+  const lower = member.permissions;
+  assert.ok(removesLastAccessManager([a, c], { userId: "a", permissions: lower }));
+  assert.ok(removesLastAccessManager([a, c], { userId: "a", permissions: null }));
+  assert.ok(!removesLastAccessManager([a, b, c], { userId: "a", permissions: lower }));
+  assert.ok(!removesLastAccessManager([a, c], { userId: "a", permissions: manager.permissions }));
+  assert.ok(!removesLastAccessManager([a, c], { userId: "c", permissions: null }));
+  // Everyone on a role changes together.
+  assert.ok(removesLastAccessManager([a, b, c], { roleId: "admin", permissions: lower }));
+  assert.ok(!removesLastAccessManager([a, { id: "b", role: { ...manager, id: "other" } }], { roleId: "admin", permissions: lower }));
+  assert.ok(!removesLastAccessManager([a, c], { roleId: "member", permissions: "" }));
 });

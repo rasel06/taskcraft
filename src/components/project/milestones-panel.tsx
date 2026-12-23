@@ -14,7 +14,19 @@ interface Milestone {
   description: string | null;
 }
 
-export function MilestonesPanel({ projectId, milestones }: { projectId: string; milestones: Milestone[] }) {
+export function MilestonesPanel({
+  projectId,
+  milestones,
+  canCreate,
+  canUpdate,
+  canDelete,
+}: {
+  projectId: string;
+  milestones: Milestone[];
+  canCreate: boolean;
+  canUpdate: boolean;
+  canDelete: boolean;
+}) {
   const [name, setName] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [editingId, setEditingId] = React.useState<string | null>(null);
@@ -95,12 +107,16 @@ export function MilestonesPanel({ projectId, milestones }: { projectId: string; 
                 <div className="truncate text-sm text-foreground">{m.name}</div>
                 {m.description && <div className="truncate text-xs text-muted-foreground">{m.description}</div>}
               </div>
-              <button onClick={() => startEdit(m)} className="shrink-0 text-muted-foreground hover:text-foreground">
-                <Pencil className="h-3.5 w-3.5" />
-              </button>
-              <button onClick={() => remove(m.id)} className="shrink-0 text-muted-foreground hover:text-red-400">
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              {canUpdate && (
+                <button onClick={() => startEdit(m)} title="Edit milestone" className="shrink-0 text-muted-foreground hover:text-foreground">
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {canDelete && (
+                <button onClick={() => remove(m.id)} title="Delete milestone" className="shrink-0 text-muted-foreground hover:text-red-400">
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -134,7 +150,7 @@ export function MilestonesPanel({ projectId, milestones }: { projectId: string; 
             </Button>
           </div>
         </div>
-      ) : (
+      ) : canCreate && (
         <button
           type="button"
           onClick={openForm}

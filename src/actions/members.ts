@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { authorize, hashPassword, destroyAllSessionsForUser } from "@/lib/auth";
+import { assertAccessManagerRemains } from "@/lib/access-managers";
 import { coversGrants, parseGrants } from "@/lib/grants";
 
 type Actor = Awaited<ReturnType<typeof authorize>>;
@@ -24,18 +25,6 @@ async function assertCanManageMember(actor: Actor, userId: string) {
   if (!coversGrants(parseGrants(actor.role?.permissions), parseGrants(target.role?.permissions))) {
     throw new Error("You can't manage a member who has more permissions than you");
   }
-}
-
-// Someone who can fix anyone's access. The workspace must never run out of them.
-function isAccessManager(permissions: string | null | undefined) {
-  return coversGrants(parseGrants(permissions), { "member.update": "all", "role.update": "all" });
-}
-
-async function assertAccessManagerRemains(userId: string, nextPermissions: string | null | undefined) {
-  if (isAccessManager(nextPermissions)) return;
-  const users = await prisma.user.findMany({ select: { id: true, role: { select: { permissions: true } } } });
-  const isLast = users.every((u) => (u.id === userId) === isAccessManager(u.role?.permissions));
-  if (isLast) throw new Error("They're the only member who can manage members and roles. Give someone else that access first");
 }
 
 export async function listMembers() {
@@ -119,7 +108,7 @@ export async function updateMember(
   if (!EMAIL_RE.test(email)) throw new Error("Enter a valid email address");
 
   const newRole = input.roleId ? await prisma.workspaceRole.findUnique({ where: { id: input.roleId } }) : null;
-  await assertAccessManagerRemains(userId, newRole?.permissions);
+  await assertAccessManagerRemains({ userId, permissions: newRole?.permissions });
 
   await assertUnique("email", email, userId);
   await assertUnique("bankId", bankId, userId);
@@ -151,7 +140,7 @@ export async function deleteMember(userId: string) {
   if (userId === admin.id) throw new Error("You can't delete your own account");
   await assertCanManageMember(admin, userId);
 
-  await assertAccessManagerRemains(userId, null);
+  await assertAccessManagerRemains({ userId, permissions: null });
 
   const leadsProjects = await prisma.project.count({ where: { leadId: userId } });
   if (leadsProjects > 0) {

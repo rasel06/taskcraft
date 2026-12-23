@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
-import { hasGrant, isAllowed } from "@/lib/policy";
+import { isAllowed, statusAccess } from "@/lib/policy";
 import { getAllUsers, getIssueStatuses, getIssueStatusPresets, getIssueStatusUsage } from "@/lib/data";
 import { ProjectWorkflowEditor } from "@/components/settings/issue-workflow";
 import { AccessDenied } from "@/components/shared/access-denied";
@@ -74,7 +74,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
               statuses={issueStatuses}
               presets={presets}
               usage={statusUsage}
-              canManage={hasGrant(user, "issue_status.update")}
+              access={statusAccess(user, "issue_status")}
             />
           </section>
           {canDelete && (

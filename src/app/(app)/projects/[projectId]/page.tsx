@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser, getIssueEditAccess } from "@/lib/auth";
 import { getProjectIssues, getAllUsers, getProjectStatuses, getIssueStatuses, getActivityReferenceNames, getIssueStatusPresets } from "@/lib/data";
 import { ProjectIssueStatusesProvider } from "@/components/shared/issue-statuses-context";
-import { hasGrant, isAllowed } from "@/lib/policy";
+import { commentWhere, isAllowed, projectWhere, statusAccess } from "@/lib/policy";
 import { AccessDenied } from "@/components/shared/access-denied";
 import { Board } from "@/components/board/board";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -50,14 +50,20 @@ export default async function ProjectPage({
     );
   }
 
-  const [issues, users, statuses, issueStatuses] = await Promise.all([
-    getProjectIssues(projectId, user?.id),
+  const [issues, users, statuses, issueStatuses, canUpdate, canCreateIssue, canAddMilestone, canEditMilestone, canDeleteMilestone] = await Promise.all([
+    getProjectIssues(projectId, user),
     getAllUsers(),
     getProjectStatuses(),
     getIssueStatuses(projectId),
+    isAllowed(user, { action: "project.update", projectId }),
+    isAllowed(user, { action: "issue.create", projectId }),
+    isAllowed(user, { action: "milestone.create", projectId }),
+    // The same answer for every milestone in the project.
+    prisma.project.count({ where: { id: projectId, AND: projectWhere(user, "milestone.update") } }),
+    prisma.project.count({ where: { id: projectId, AND: projectWhere(user, "milestone.delete") } }),
   ]);
-  const canManageStatuses = hasGrant(user, "issue_status.update");
-  const presets = canManageStatuses ? await getIssueStatusPresets() : undefined;
+  const workflowAccess = statusAccess(user, "issue_status");
+  const presets = workflowAccess.update ? await getIssueStatusPresets() : [];
   const selectedIssue = issueId ? issues.find((i) => i.id === issueId) : undefined;
   const fullSelectedIssue = selectedIssue
     ? await prisma.issue.findUnique({
@@ -75,16 +81,21 @@ export default async function ProjectPage({
         },
       })
     : null;
-  const [editAccess, canDeleteIssue, activityNames] = fullSelectedIssue
+  const [editAccess, canDeleteIssue, canComment, editableComments, deletableComments, activityNames] = fullSelectedIssue
     ? await Promise.all([
         getIssueEditAccess(fullSelectedIssue.id, user),
         isAllowed(user, { action: "issue.delete", issueId: fullSelectedIssue.id }),
+        isAllowed(user, { action: "comment.create", issueId: fullSelectedIssue.id }),
+        prisma.issueComment.findMany({ where: { issueId: fullSelectedIssue.id, AND: commentWhere(user, "comment.update") }, select: { id: true } }),
+        prisma.issueComment.findMany({ where: { issueId: fullSelectedIssue.id, AND: commentWhere(user, "comment.delete") }, select: { id: true } }),
         getActivityReferenceNames(fullSelectedIssue.activity),
       ])
-    : [null, false, {}];
+    : [null, false, false, [], [], {}];
+  const editableCommentIds = new Set(editableComments.map((c) => c.id));
+  const deletableCommentIds = new Set(deletableComments.map((c) => c.id));
 
   return (
-    <ProjectIssueStatusesProvider projectId={projectId} statuses={issueStatuses} canManage={canManageStatuses} presets={presets}>
+    <ProjectIssueStatusesProvider projectId={projectId} statuses={issueStatuses} access={workflowAccess} presets={presets}>
     <div className="flex flex-1 overflow-hidden">
       <div className="flex flex-1 flex-col overflow-hidden">
         <header className="flex flex-col gap-2 border-b border-border px-5 py-3">
@@ -100,20 +111,22 @@ export default async function ProjectPage({
               >
                 <Settings className="h-3.5 w-3.5" />
               </Link>
-              <CreateIssueDialog
-                projects={[{ id: project.id, name: project.name, teamId: project.teamId, status: project.status, isDraft: project.isDraft, teamIdentifier: project.team.identifier }]}
-                users={users}
-                defaultProjectId={project.id}
-                trigger={
-                  <Button variant="primary" size="sm">
-                    <Plus className="h-3.5 w-3.5" /> New issue
-                  </Button>
-                }
-              />
+              {canCreateIssue && (
+                <CreateIssueDialog
+                  projects={[{ id: project.id, name: project.name, teamId: project.teamId, status: project.status, isDraft: project.isDraft, teamIdentifier: project.team.identifier }]}
+                  users={users}
+                  defaultProjectId={project.id}
+                  trigger={
+                    <Button variant="primary" size="sm">
+                      <Plus className="h-3.5 w-3.5" /> New issue
+                    </Button>
+                  }
+                />
+              )}
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <ProjectHeaderControls projectId={project.id} status={project.status} priority={project.priority} statuses={statuses} />
+            <ProjectHeaderControls projectId={project.id} status={project.status} priority={project.priority} statuses={statuses} canEdit={canUpdate} />
             <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <UserAvatar user={project.lead} className="h-4 w-4" /> {project.lead.name}
             </span>
@@ -137,7 +150,13 @@ export default async function ProjectPage({
         )}
         <div className="space-y-2">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Milestones</h3>
-          <MilestonesPanel projectId={project.id} milestones={project.milestones} />
+          <MilestonesPanel
+            projectId={project.id}
+            milestones={project.milestones}
+            canCreate={canAddMilestone}
+            canUpdate={canEditMilestone > 0}
+            canDelete={canDeleteMilestone > 0}
+          />
         </div>
       </aside>
 
@@ -173,12 +192,15 @@ export default async function ProjectPage({
               updatedAt: c.updatedAt.toISOString(),
               parentId: c.parentId,
               user: c.user,
+              canEdit: editableCommentIds.has(c.id),
+              canDelete: deletableCommentIds.has(c.id),
               attachments: c.attachments.map((a) => ({ id: a.id, fileName: a.fileName, fileType: a.fileType, fileSize: a.fileSize, url: a.url })),
             })),
           }}
           users={users}
           currentUser={user ? { id: user.id, name: user.name, avatarUrl: user.avatarUrl } : undefined}
           canDelete={canDeleteIssue}
+          canComment={canComment}
           canEdit={editAccess?.canEdit ?? false}
           editBlockedReason={editAccess?.reason}
           initialTab={view === "activity" ? "activity" : "discussion"}

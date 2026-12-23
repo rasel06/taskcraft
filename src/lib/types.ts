@@ -63,8 +63,10 @@ export interface TeamWithProjects {
   color: string;
   isPrivate: boolean;
   timezone: string;
-  projects: ProjectLite[];
+  projects: (ProjectLite & { canCreateIssue: boolean })[];
   memberIds: string[];
   lead: { id: string; name: string; avatarUrl: string | null } | null;
   canManage: boolean;
+  canChangeLead: boolean;
+  canCreateProject: boolean;
 }

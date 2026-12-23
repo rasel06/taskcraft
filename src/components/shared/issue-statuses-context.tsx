@@ -1,71 +1,63 @@
 "use client";
 
 import * as React from "react";
+import type { StatusAccess } from "@/lib/policy";
 import { PROJECT_STATUS_CATEGORIES, type IssueStatusDef, type IssueStatusPresetDef } from "@/lib/project-status";
+
+const NO_ACCESS: StatusAccess = { create: false, update: false, delete: false };
 
 interface IssueStatusesValue {
   // Each visible project's own issue workflow, in column order.
   byProject: Record<string, IssueStatusDef[]>;
-  // Projects whose workflow the current user may manage.
-  manageableProjectIds: string[];
-  // Preset library, provided where workflows can be changed (project page, for admins).
-  presets?: IssueStatusPresetDef[];
+  // What the user may do with issue statuses, and the preset library. Set on
+  // project pages only, where the board can change the workflow.
+  access: StatusAccess;
+  presets: IssueStatusPresetDef[];
 }
 
-const IssueStatusesContext = React.createContext<IssueStatusesValue>({ byProject: {}, manageableProjectIds: [] });
+const IssueStatusesContext = React.createContext<IssueStatusesValue>({ byProject: {}, access: NO_ACCESS, presets: [] });
 
 // Provided once by the (app) layout so every board, dialog and icon reads the
 // database-driven, per-project issue workflows without prop drilling.
 export function IssueStatusesProvider({
   byProject,
-  manageableProjectIds,
   children,
-}: IssueStatusesValue & { children: React.ReactNode }) {
-  const value = React.useMemo(() => ({ byProject, manageableProjectIds }), [byProject, manageableProjectIds]);
+}: Pick<IssueStatusesValue, "byProject"> & { children: React.ReactNode }) {
+  const value = React.useMemo(() => ({ byProject, access: NO_ACCESS, presets: [] }), [byProject]);
   return <IssueStatusesContext.Provider value={value}>{children}</IssueStatusesContext.Provider>;
 }
 
-// Adds one project's workflow (and whether the user can manage it) on top of
-// the layout's map. Project pages use this because a user can belong to a
-// project whose team isn't in their visible-teams list, which is what the
-// layout loads.
+// Adds one project's workflow, and what the user may do with it, on top of the
+// layout's map. Project pages use this because a user can belong to a project
+// whose team isn't in their visible-teams list, which is what the layout loads.
 export function ProjectIssueStatusesProvider({
   projectId,
   statuses,
-  canManage,
+  access,
   presets,
   children,
-}: {
+}: Omit<IssueStatusesValue, "byProject"> & {
   projectId: string;
   statuses: IssueStatusDef[];
-  canManage: boolean;
-  presets?: IssueStatusPresetDef[];
   children: React.ReactNode;
 }) {
   const parent = React.useContext(IssueStatusesContext);
   const value = React.useMemo(
-    () => ({
-      byProject: { ...parent.byProject, [projectId]: statuses },
-      manageableProjectIds: canManage
-        ? Array.from(new Set([...parent.manageableProjectIds, projectId]))
-        : parent.manageableProjectIds.filter((id) => id !== projectId),
-      presets: presets ?? parent.presets,
-    }),
-    [parent, projectId, statuses, canManage, presets],
+    () => ({ byProject: { ...parent.byProject, [projectId]: statuses }, access, presets }),
+    [parent, projectId, statuses, access, presets],
   );
   return <IssueStatusesContext.Provider value={value}>{children}</IssueStatusesContext.Provider>;
 }
 
 const EMPTY: IssueStatusDef[] = [];
-const NO_PRESETS: IssueStatusPresetDef[] = [];
 
-// One project's workflow and whether the current user can manage it.
+// One project's workflow and what the current user may do with it.
 export function useProjectIssueStatuses(projectId: string | null | undefined) {
-  const { byProject, manageableProjectIds, presets } = React.useContext(IssueStatusesContext);
+  const { byProject, access, presets } = React.useContext(IssueStatusesContext);
   return {
     statuses: (projectId && byProject[projectId]) || EMPTY,
-    canManage: !!projectId && manageableProjectIds.includes(projectId),
-    presets: presets ?? NO_PRESETS,
+    access,
+    presets,
   };
 }
 

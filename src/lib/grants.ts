@@ -134,3 +134,77 @@ export const MEMBER_GRANTS: Grants = {
   "cycle.create": "member",
   "cycle.update": "member",
 };
+
+// Sees their own teams' work without changing any of it.
+export const VIEWER_GRANTS: Grants = { "project.read": "member", "team.read": "member" };
+
+// Runs everything in their own teams, but projects are still deleted by their creator.
+export const MANAGER_GRANTS: Grants = {
+  ...MEMBER_GRANTS,
+  "project.create": "member",
+  "project.update": "member",
+  "milestone.delete": "member",
+  "issue.update": "member",
+  "issue.delete": "member",
+  "comment.delete": "member",
+  "team.update": "member",
+  "team.manage_members": "member",
+  "cycle.delete": "member",
+};
+
+export const PRESETS = [
+  { name: "Viewer", grants: VIEWER_GRANTS },
+  { name: "Member", grants: MEMBER_GRANTS },
+  { name: "Manager", grants: MANAGER_GRANTS },
+  { name: "Admin", grants: ADMIN_GRANTS },
+] as const;
+
+// Acting on something requires seeing it, so these reads go with each resource.
+const REQUIRED_READS: Partial<Record<Resource, ActionKey[]>> = {
+  project: ["project.read"],
+  milestone: ["project.read"],
+  issue: ["project.read"],
+  comment: ["project.read"],
+  team: ["team.read"],
+  cycle: ["team.read"],
+  member: ["member.read"],
+  role: ["role.read"],
+};
+
+function requiredReads(key: ActionKey): ActionKey[] {
+  // Creating a project also means picking its team.
+  if (key === "project.create") return ["project.read", "team.read"];
+  return (REQUIRED_READS[key.split(".")[0] as Resource] ?? []).filter((read) => read !== key);
+}
+
+// Adds or widens the read grants that the other grants depend on.
+export function withRequiredReads(grants: Grants): Grants {
+  const result = { ...grants };
+  for (const key of ACTION_KEYS) {
+    const scope = grants[key];
+    if (!scope) continue;
+    for (const read of requiredReads(key)) {
+      if (!includesScope(result[read], scope)) result[read] = scope;
+    }
+  }
+  return result;
+}
+
+// Changes one action, or clears it when no scope is given. Widening an action
+// widens the reads it needs; narrowing a read narrows whatever depends on it.
+export function setGrant(grants: Grants, key: ActionKey, scope: Scope | undefined): Grants {
+  const result = { ...grants, [key]: scope };
+  if (!scope) delete result[key];
+  for (const dependent of ACTION_KEYS) {
+    const held = result[dependent];
+    if (!held || !requiredReads(dependent).includes(key) || includesScope(scope, held)) continue;
+    if (scope && allowedScopes(dependent).includes(scope)) result[dependent] = scope;
+    else delete result[dependent];
+  }
+  return withRequiredReads(result);
+}
+
+// The built-in Admin role always keeps every permission.
+export function isLockedRole(role: { name: string; isSystem: boolean }) {
+  return role.isSystem && role.name === "Admin";
+}

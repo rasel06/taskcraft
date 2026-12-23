@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test } from "node:test";
 import { ADMIN_GRANTS, MEMBER_GRANTS, allowedScopes, parseGrants, type ActionKey } from "@/lib/grants";
-import { PERMISSIONS } from "@/lib/permissions";
 import { isAllowed } from "@/lib/policy";
 import { prisma } from "@/lib/prisma";
 
@@ -19,7 +18,10 @@ test("the script's defaults match the registry", () => {
 });
 
 test("every old key is translated to valid grants", () => {
-  assert.deepEqual(Object.keys(backfill.FROM_OLD_KEY).sort(), PERMISSIONS.map((p) => p.key).sort());
+  assert.deepEqual(Object.keys(backfill.FROM_OLD_KEY).sort(), [
+    "create_projects", "delete_issues", "manage_issue_statuses", "manage_members", "manage_project_statuses",
+    "manage_roles", "manage_teams", "view_all_projects", "view_all_teams", "view_audit_log",
+  ]);
   for (const grants of Object.values(backfill.FROM_OLD_KEY)) {
     for (const [key, scope] of Object.entries(grants as object)) assert.ok(allowedScopes(key as ActionKey).includes(scope), key);
   }

@@ -18,6 +18,7 @@ export function TeamSettingsForm({
   team,
   allUsers,
   canManage,
+  canChangeLead,
 }: {
   team: {
     id: string;
@@ -31,6 +32,7 @@ export function TeamSettingsForm({
   };
   allUsers: UserLite[];
   canManage: boolean;
+  canChangeLead: boolean;
 }) {
   const [name, setName] = React.useState(team.name);
   const [timezone, setTimezone] = React.useState(team.timezone);
@@ -112,7 +114,7 @@ export function TeamSettingsForm({
       </div>
       <div className="space-y-1.5">
         <Label>Team lead</Label>
-        <Select value={leadId} onValueChange={setLeadId} disabled={!canManage}>
+        <Select value={leadId} onValueChange={setLeadId} disabled={!canManage || !canChangeLead}>
           <SelectTrigger>
             <SelectValue />
           </SelectTrigger>

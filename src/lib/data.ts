@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { projectWhere, teamWhere } from "@/lib/policy";
+import { issueWhere, projectWhere, teamWhere } from "@/lib/policy";
 import { parseIssueAttachments } from "@/lib/attachments";
 import {
   DEFAULT_ISSUE_STATUS_PRESETS,
@@ -44,7 +44,16 @@ type RawIssue = {
   lastViews?: { viewedAt: Date }[] | false;
 };
 
-function toIssueView(issue: RawIssue, currentUserId?: string): IssueView {
+async function toIssueViews(issues: RawIssue[], user: AuthUser): Promise<IssueView[]> {
+  const editable = await prisma.issue.findMany({
+    where: { id: { in: issues.map((i) => i.id) }, AND: issueWhere(user, "issue.update") },
+    select: { id: true },
+  });
+  const editableIds = new Set(editable.map((i) => i.id));
+  return issues.map((i) => toIssueView(i, editableIds.has(i.id), user?.id));
+}
+
+function toIssueView(issue: RawIssue, canEdit: boolean, currentUserId?: string): IssueView {
   const latestComment = issue.comments[0];
   const lastViewedAt = (issue.lastViews || undefined)?.[0]?.viewedAt ?? null;
   const hasNewDiscussion =
@@ -68,6 +77,7 @@ function toIssueView(issue: RawIssue, currentUserId?: string): IssueView {
     attachments: parseIssueAttachments(issue.attachments),
     commentCount: issue._count.comments,
     hasNewDiscussion,
+    canEdit,
   };
 }
 
@@ -84,16 +94,16 @@ export async function getAssignedIssues(user: NonNullable<AuthUser>): Promise<Is
     orderBy: { updatedAt: "desc" },
     include: issueInclude(user.id),
   });
-  return issues.map((i) => toIssueView(i, user.id));
+  return toIssueViews(issues, user);
 }
 
-export async function getProjectIssues(projectId: string, currentUserId?: string): Promise<IssueView[]> {
+export async function getProjectIssues(projectId: string, user: AuthUser): Promise<IssueView[]> {
   const issues = await prisma.issue.findMany({
     where: { projectId },
     orderBy: { createdAt: "desc" },
-    include: issueInclude(currentUserId),
+    include: issueInclude(user?.id),
   });
-  return issues.map((i) => toIssueView(i, currentUserId));
+  return toIssueViews(issues, user);
 }
 
 export async function getTeamIssues(teamId: string, user: AuthUser): Promise<IssueView[]> {
@@ -102,7 +112,7 @@ export async function getTeamIssues(teamId: string, user: AuthUser): Promise<Iss
     orderBy: { createdAt: "desc" },
     include: issueInclude(user?.id),
   });
-  return issues.map((i) => toIssueView(i, user?.id));
+  return toIssueViews(issues, user);
 }
 
 export async function getVisibleProjects(user: AuthUser, teamId?: string) {
@@ -157,11 +167,11 @@ export async function getAllVisibleIssues(user: AuthUser): Promise<IssueView[]> 
     orderBy: { createdAt: "desc" },
     include: issueInclude(user?.id),
   });
-  return issues.map((i) => toIssueView(i, user?.id));
+  return toIssueViews(issues, user);
 }
 
 export async function getVisibleTeams(user: AuthUser): Promise<TeamWithProjects[]> {
-  const [teams, editable] = await Promise.all([
+  const [teams, editable, staffable, projectTeams, issueProjects] = await Promise.all([
     prisma.team.findMany({
       where: teamWhere(user, "team.read"),
       orderBy: { createdAt: "asc" },
@@ -176,8 +186,15 @@ export async function getVisibleTeams(user: AuthUser): Promise<TeamWithProjects[
       },
     }),
     prisma.team.findMany({ where: teamWhere(user, "team.update"), select: { id: true } }),
+    // A new lead joins the team, so choosing one needs the right to add members.
+    prisma.team.findMany({ where: teamWhere(user, "team.manage_members"), select: { id: true } }),
+    prisma.team.findMany({ where: teamWhere(user, "project.create"), select: { id: true } }),
+    prisma.project.findMany({ where: projectWhere(user, "issue.create"), select: { id: true } }),
   ]);
   const editableIds = new Set(editable.map((t) => t.id));
+  const staffableIds = new Set(staffable.map((t) => t.id));
+  const projectTeamIds = new Set(projectTeams.map((t) => t.id));
+  const issueProjectIds = new Set(issueProjects.map((p) => p.id));
 
   return teams.map((team) => ({
       id: team.id,
@@ -187,10 +204,12 @@ export async function getVisibleTeams(user: AuthUser): Promise<TeamWithProjects[
       color: team.color,
       isPrivate: team.isPrivate,
       timezone: team.timezone,
-      projects: team.projects,
+      projects: team.projects.map((p) => ({ ...p, canCreateIssue: issueProjectIds.has(p.id) })),
       memberIds: team.members.map((m) => m.userId),
       lead: team.lead,
       canManage: editableIds.has(team.id),
+      canChangeLead: staffableIds.has(team.id),
+      canCreateProject: projectTeamIds.has(team.id),
     }));
 }
 
@@ -220,7 +239,7 @@ export async function getCycleIssues(cycleId: string, user: AuthUser): Promise<I
     orderBy: { createdAt: "desc" },
     include: issueInclude(user?.id),
   });
-  return issues.map((i) => toIssueView(i, user?.id));
+  return toIssueViews(issues, user);
 }
 
 export async function getAllUsers(): Promise<UserLite[]> {

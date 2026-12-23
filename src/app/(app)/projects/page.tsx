@@ -1,6 +1,5 @@
 import { FolderKanban, Plus } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
-import { hasGrant } from "@/lib/policy";
 import { getProjectsOverview, getVisibleTeams, getAllUsers, getProjectStatuses, getIssueStatusPresets } from "@/lib/data";
 import { ProjectList } from "@/components/project/project-list";
 import { CreateProjectDrawer } from "@/components/project/create-project-drawer";
@@ -14,7 +13,7 @@ export default async function ProjectsPage() {
     getAllUsers(),
     getProjectStatuses(),
   ]);
-  const canCreate = hasGrant(user, "project.create");
+  const creatableTeams = teams.filter((t) => t.canCreateProject);
   const issueStatusPresets = await getIssueStatusPresets();
 
   return (
@@ -22,10 +21,10 @@ export default async function ProjectsPage() {
       <header className="flex items-center gap-2 border-b border-border px-5 py-3">
         <FolderKanban className="h-4 w-4 text-muted-foreground" />
         <h1 className="text-sm font-semibold text-foreground">Projects</h1>
-        {canCreate && (
+        {creatableTeams.length > 0 && (
           <div className="ml-auto">
             <CreateProjectDrawer
-              teams={teams}
+              teams={creatableTeams}
               users={users}
               issueStatusPresets={issueStatusPresets}
               trigger={

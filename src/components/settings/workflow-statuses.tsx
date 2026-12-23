@@ -28,6 +28,7 @@ import {
   type ProjectStatusDef,
   type StatusKind,
 } from "@/lib/project-status";
+import type { StatusAccess } from "@/lib/policy";
 import { cn } from "@/lib/utils";
 
 const CATEGORY_LABEL: Record<string, string> = Object.fromEntries(PROJECT_STATUS_CATEGORIES.map((c) => [c.key, c.label]));
@@ -121,13 +122,13 @@ export function WorkflowStatusesManager({
   projectId,
   statuses,
   usage,
-  canManage,
+  access,
 }: {
   kind: StatusKind;
   projectId?: string | null;
   statuses: ProjectStatusDef[];
   usage: Record<string, number>;
-  canManage: boolean;
+  access: StatusAccess;
 }) {
   const { busy, move, reorder, makeDefault } = useStatusMutations(kind, projectId);
   const { ordered, setOrder } = useOptimisticStatusOrder(statuses);
@@ -150,7 +151,7 @@ export function WorkflowStatusesManager({
 
   return (
     <div className="flex max-w-2xl flex-col gap-3">
-      {canManage && (
+      {access.create && (
         <div className="flex justify-end">
           <StatusFormDialog
             kind={kind}
@@ -169,7 +170,7 @@ export function WorkflowStatusesManager({
           return (
             <li
               key={s.id}
-              draggable={canManage && !busy}
+              draggable={access.update && !busy}
               onDragStart={(e) => {
                 e.dataTransfer.effectAllowed = "move";
                 e.dataTransfer.setData("text/plain", s.id);
@@ -196,7 +197,7 @@ export function WorkflowStatusesManager({
               )}
               style={{ borderLeftColor: s.color }}
             >
-              {canManage && (
+              {access.update && (
                 <GripVertical className="-ml-1 h-4 w-4 shrink-0 cursor-grab text-faint-foreground active:cursor-grabbing" aria-label="Drag to reorder" />
               )}
               <span className="w-4 text-xs tabular-nums text-faint-foreground">{i + 1}</span>
@@ -215,31 +216,35 @@ export function WorkflowStatusesManager({
                 </span>
               </div>
 
-              {canManage && (
-                <div className="flex items-center gap-1">
-                  <IconButton title="Move up" disabled={i === 0 || busy} onClick={() => move(ordered, i, -1)}>
-                    <ArrowUp className="h-3.5 w-3.5" />
-                  </IconButton>
-                  <IconButton title="Move down" disabled={i === ordered.length - 1 || busy} onClick={() => move(ordered, i, 1)}>
-                    <ArrowDown className="h-3.5 w-3.5" />
-                  </IconButton>
-                  <IconButton
-                    title={s.isDefault ? `Default status for new ${NOUN[kind][1]}` : `Make default for new ${NOUN[kind][1]}`}
-                    disabled={s.isDefault || busy}
-                    onClick={() => makeDefault(s)}
-                  >
-                    <Star className={cn("h-3.5 w-3.5", s.isDefault && "fill-amber-400 text-amber-400")} />
-                  </IconButton>
-                  <StatusFormDialog
-                    kind={kind}
-                    projectId={projectId}
-                    status={s}
-                    trigger={
-                      <IconButton title="Edit status">
-                        <Pencil className="h-3.5 w-3.5" />
-                      </IconButton>
-                    }
-                  />
+              <div className="flex items-center gap-1">
+                {access.update && (
+                  <>
+                    <IconButton title="Move up" disabled={i === 0 || busy} onClick={() => move(ordered, i, -1)}>
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </IconButton>
+                    <IconButton title="Move down" disabled={i === ordered.length - 1 || busy} onClick={() => move(ordered, i, 1)}>
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </IconButton>
+                    <IconButton
+                      title={s.isDefault ? `Default status for new ${NOUN[kind][1]}` : `Make default for new ${NOUN[kind][1]}`}
+                      disabled={s.isDefault || busy}
+                      onClick={() => makeDefault(s)}
+                    >
+                      <Star className={cn("h-3.5 w-3.5", s.isDefault && "fill-amber-400 text-amber-400")} />
+                    </IconButton>
+                    <StatusFormDialog
+                      kind={kind}
+                      projectId={projectId}
+                      status={s}
+                      trigger={
+                        <IconButton title="Edit status">
+                          <Pencil className="h-3.5 w-3.5" />
+                        </IconButton>
+                      }
+                    />
+                  </>
+                )}
+                {access.delete && (
                   <DeleteStatusDialog
                     kind={kind}
                     projectId={projectId}
@@ -252,23 +257,17 @@ export function WorkflowStatusesManager({
                       </IconButton>
                     }
                   />
-                </div>
-              )}
+                )}
+              </div>
             </li>
           );
         })}
       </ol>
-      {canManage && (
-        <p className="text-xs text-faint-foreground">Drag rows by the handle (or use the arrows) to change the order.</p>
-      )}
-      {!canManage && (
-        <p className="text-xs text-faint-foreground">
-          You can view the workflow.{" "}
-          {kind === "issue"
-            ? "Editing is limited to admins and this project's lead or admin members."
-            : "Editing needs the \u201cManage project statuses\u201d permission."}
-        </p>
-      )}
+      <p className="text-xs text-faint-foreground">
+        {access.update
+          ? "Drag rows by the handle (or use the arrows) to change the order."
+          : "You can view the workflow. Your role doesn't allow editing these statuses."}
+      </p>
     </div>
   );
 }

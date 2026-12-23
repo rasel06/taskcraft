@@ -20,6 +20,16 @@ export function hasGrant(user: PolicyUser, key: ActionKey): boolean {
   return scopeOf(user, key) !== undefined;
 }
 
+// Which of the status actions the role allows, for showing the matching controls.
+export function statusAccess(user: PolicyUser, resource: "project_status" | "issue_status") {
+  return {
+    create: hasGrant(user, `${resource}.create`),
+    update: hasGrant(user, `${resource}.update`),
+    delete: hasGrant(user, `${resource}.delete`),
+  };
+}
+export type StatusAccess = ReturnType<typeof statusAccess>;
+
 function teamsInScope(user: PolicyUser, key: ActionKey): Prisma.TeamWhereInput {
   const scope = scopeOf(user, key);
   if (!user || !scope) return NOTHING;

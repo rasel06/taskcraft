@@ -3,36 +3,34 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { authorize } from "@/lib/auth";
-import { MEMBER_GRANTS, coversGrants, parseGrants, serializeGrants } from "@/lib/grants";
-import { PERMISSIONS, holdsAllPermissions, type PermissionKey } from "@/lib/permissions";
+import { assertAccessManagerRemains } from "@/lib/access-managers";
+import { coversGrants, isLockedRole, parseGrants, serializeGrants, withRequiredReads, type Grants } from "@/lib/grants";
 
-// The role form still edits the older keys, which no longer decide access but
-// are kept so the previous app version can be restored. Grants pass through
-// unchanged until the form can edit them.
-function withGrants(keys: string[], grants: string) {
-  return [...sanitizePermissions(keys), grants].filter(Boolean).join(",");
+// Never trust the shape of what the form sent: unknown actions and scopes are
+// dropped, and the read permissions the rest depend on are filled in.
+function cleanGrants(grants: Grants): Grants {
+  return withRequiredReads(parseGrants(serializeGrants(grants ?? {})));
 }
 
-const VALID_KEYS = new Set(PERMISSIONS.map((p) => p.key));
-
-function sanitizePermissions(keys: string[]): PermissionKey[] {
-  return Array.from(new Set(keys.filter((k) => VALID_KEYS.has(k as PermissionKey)))) as PermissionKey[];
+// Older permission keys no longer decide access. They are kept as they were so
+// the previous app version can be restored.
+function olderKeys(permissions: string) {
+  return permissions.split(",").filter((entry) => entry && !entry.includes(":"));
 }
 
 type Actor = Awaited<ReturnType<typeof authorize>>;
 
 // Nobody may create, change or delete a role that goes beyond their own permissions.
-function assertWithinOwnPermissions(actor: Actor, permissions: string) {
-  const withinGrants = coversGrants(parseGrants(actor.role?.permissions), parseGrants(permissions));
-  if (!withinGrants || !holdsAllPermissions(actor, permissions)) {
+function assertWithinOwnPermissions(actor: Actor, grants: Grants) {
+  if (!coversGrants(parseGrants(actor.role?.permissions), grants)) {
     throw new Error("You can't manage a role with more permissions than your own");
   }
 }
 
-export async function createRole(input: { name: string; permissions: string[] }) {
+export async function createRole(input: { name: string; permissions: Grants }) {
   const actor = await authorize({ action: "role.create" });
-  const permissions = withGrants(input.permissions, serializeGrants(MEMBER_GRANTS));
-  assertWithinOwnPermissions(actor, permissions);
+  const grants = cleanGrants(input.permissions);
+  assertWithinOwnPermissions(actor, grants);
 
   const name = input.name.trim();
   if (!name) throw new Error("Role name is required");
@@ -41,18 +39,19 @@ export async function createRole(input: { name: string; permissions: string[] })
   if (existing) throw new Error(`A role named "${name}" already exists`);
 
   const role = await prisma.workspaceRole.create({
-    data: { name, permissions },
+    data: { name, permissions: serializeGrants(grants) },
   });
 
   revalidatePath("/settings/roles");
   return role;
 }
 
-export async function updateRole(roleId: string, input: { name?: string; permissions?: string[] }) {
+export async function updateRole(roleId: string, input: { name?: string; permissions?: Grants }) {
   const actor = await authorize({ action: "role.update" });
-  const current = await prisma.workspaceRole.findUnique({ where: { id: roleId }, select: { permissions: true } });
+  const current = await prisma.workspaceRole.findUnique({ where: { id: roleId }, select: { name: true, isSystem: true, permissions: true } });
   if (!current) throw new Error("Role not found");
-  assertWithinOwnPermissions(actor, current.permissions);
+  if (isLockedRole(current)) throw new Error("The built-in Admin role can't be changed");
+  assertWithinOwnPermissions(actor, parseGrants(current.permissions));
 
   const data: { name?: string; permissions?: string } = {};
   if (input.name !== undefined) {
@@ -63,8 +62,10 @@ export async function updateRole(roleId: string, input: { name?: string; permiss
     data.name = name;
   }
   if (input.permissions !== undefined) {
-    data.permissions = withGrants(input.permissions, serializeGrants(parseGrants(current.permissions)));
-    assertWithinOwnPermissions(actor, data.permissions);
+    const grants = cleanGrants(input.permissions);
+    assertWithinOwnPermissions(actor, grants);
+    data.permissions = [...olderKeys(current.permissions), serializeGrants(grants)].filter(Boolean).join(",");
+    await assertAccessManagerRemains({ roleId, permissions: data.permissions });
   }
 
   const role = await prisma.workspaceRole.update({ where: { id: roleId }, data });
@@ -79,7 +80,7 @@ export async function deleteRole(roleId: string) {
 
   const role = await prisma.workspaceRole.findUnique({ where: { id: roleId }, include: { _count: { select: { users: true } } } });
   if (!role) throw new Error("Role not found");
-  assertWithinOwnPermissions(actor, role.permissions);
+  assertWithinOwnPermissions(actor, parseGrants(role.permissions));
   if (role.isSystem) throw new Error("Built-in roles can't be deleted");
   if (role._count.users > 0) throw new Error("Reassign members off this role before deleting it");
 

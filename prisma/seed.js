@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { PrismaClient } = require("@prisma/client");
 const bcrypt = require("bcryptjs");
+const { withGrants } = require("../scripts/backfill-permissions");
 const prisma = new PrismaClient();
 
 const DEMO_PASSWORD = "password123";
@@ -14,16 +15,13 @@ async function main() {
 
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
 
-  const adminRole = await prisma.workspaceRole.create({
-    data: {
-      name: "Admin",
-      isSystem: true,
-      permissions: "manage_members,manage_roles,manage_teams,create_projects,manage_project_statuses,manage_issue_statuses,delete_issues,view_all_teams,view_all_projects,view_audit_log",
-    },
+  const createRole = (role) => prisma.workspaceRole.create({ data: { ...role, permissions: withGrants(role) } });
+  const adminRole = await createRole({
+    name: "Admin",
+    isSystem: true,
+    permissions: "manage_members,manage_roles,manage_teams,create_projects,manage_project_statuses,manage_issue_statuses,delete_issues,view_all_teams,view_all_projects,view_audit_log",
   });
-  const memberRole = await prisma.workspaceRole.create({
-    data: { name: "Member", isSystem: true, permissions: "" },
-  });
+  const memberRole = await createRole({ name: "Member", isSystem: true, permissions: "" });
 
   const [alice, bob, carol, dave] = await Promise.all([
 

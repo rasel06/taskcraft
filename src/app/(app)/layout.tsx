@@ -11,13 +11,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const [users, teams] = await Promise.all([getAllUsers(), getVisibleTeams(currentUser)]);
   const visibleProjectIds = teams.flatMap((t) => t.projects.map((p) => p.id));
-  const canCreateProjects = hasGrant(currentUser, "project.create");
+  const canCreateProjects = teams.some((t) => t.canCreateProject);
   const [issueStatusesByProject, issueStatusPresets] = await Promise.all([
     getIssueStatusesByProject(visibleProjectIds),
     canCreateProjects ? getIssueStatusPresets() : Promise.resolve([]),
   ]);
-
-  const manageableProjectIds = hasGrant(currentUser, "issue_status.update") ? visibleProjectIds : [];
 
   const safeCurrentUser = {
     id: currentUser.id,
@@ -34,7 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   };
 
   return (
-    <IssueStatusesProvider byProject={issueStatusesByProject} manageableProjectIds={manageableProjectIds}>
+    <IssueStatusesProvider byProject={issueStatusesByProject}>
       <div className="flex h-screen w-full overflow-hidden">
         <Sidebar
           currentUser={safeCurrentUser}

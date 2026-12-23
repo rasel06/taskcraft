@@ -11,12 +11,12 @@ const LINKS = [
   { href: "/reports/members", label: "Members" },
 ];
 
-export function ReportsNav() {
+export function ReportsNav({ canViewMembers }: { canViewMembers: boolean }) {
   const pathname = usePathname();
   return (
     <nav className="flex items-center gap-1 overflow-x-auto border-b border-border px-4 pt-3 print:hidden sm:px-6">
       <div className="flex flex-1 gap-1">
-        {LINKS.map((link) => {
+        {LINKS.filter((link) => canViewMembers || link.href !== "/reports/members").map((link) => {
           const active = pathname === link.href;
           return (
             <Link

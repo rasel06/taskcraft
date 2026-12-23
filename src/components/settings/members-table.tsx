@@ -18,16 +18,17 @@ interface MemberRow {
   avatarUrl: string | null;
   role: { id: string; name: string } | null;
   teamMemberships: { id: string; team: { identifier: string } }[];
+  canUpdate: boolean;
+  canResetPassword: boolean;
+  canDelete: boolean;
 }
 
 export function MembersTable({
   members,
   roles,
-  currentUserId,
 }: {
   members: MemberRow[];
-  roles: { id: string; name: string }[];
-  currentUserId?: string;
+  roles: { id: string; name: string; assignable: boolean }[];
 }) {
   const [search, setSearch] = React.useState("");
   const [roleFilter, setRoleFilter] = React.useState("all");
@@ -115,21 +116,23 @@ export function MembersTable({
       headerClassName: "w-0",
       render: (m) => (
         <div className="flex items-center justify-end gap-2.5">
-          <EditMemberDialog
-            member={{
-              id: m.id,
-              name: m.name,
-              email: m.email,
-              bankId: m.bankId,
-              fileNumber: m.fileNumber,
-              mobile: m.mobile,
-              avatarUrl: m.avatarUrl,
-              role: m.role,
-            }}
-            roles={roles}
-          />
-          <ResetPasswordDialog userId={m.id} name={m.name} />
-          {m.id !== currentUserId && <DeleteMemberDialog userId={m.id} name={m.name} />}
+          {m.canUpdate && (
+            <EditMemberDialog
+              member={{
+                id: m.id,
+                name: m.name,
+                email: m.email,
+                bankId: m.bankId,
+                fileNumber: m.fileNumber,
+                mobile: m.mobile,
+                avatarUrl: m.avatarUrl,
+                role: m.role,
+              }}
+              roles={roles.filter((r) => r.assignable)}
+            />
+          )}
+          {m.canResetPassword && <ResetPasswordDialog userId={m.id} name={m.name} />}
+          {m.canDelete && <DeleteMemberDialog userId={m.id} name={m.name} />}
         </div>
       ),
     },

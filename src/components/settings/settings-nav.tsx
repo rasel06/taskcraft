@@ -45,7 +45,7 @@ const SECTIONS = [
   },
 ];
 
-export function SettingsNav() {
+export function SettingsNav({ canViewRoles }: { canViewRoles: boolean }) {
   const pathname = usePathname();
   return (
     <nav className="flex shrink-0 gap-4 overflow-x-auto border-b border-border p-3 md:w-56 md:flex-col md:overflow-y-auto md:overflow-x-hidden md:border-b-0 md:border-r md:p-4">
@@ -55,7 +55,7 @@ export function SettingsNav() {
             <span className="px-2 pb-1 text-xs font-medium text-faint-foreground">{section.title}</span>
           )}
           <div className="flex gap-0.5 md:flex-col">
-            {section.links.map((link) => {
+            {section.links.filter((link) => canViewRoles || link.href !== "/settings/roles").map((link) => {
               const active = pathname === link.href;
               return (
                 <Link

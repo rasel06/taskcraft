@@ -12,7 +12,13 @@ import { Plus, Lock } from "lucide-react";
 export default async function TeamIssuesPage({ params }: { params: Promise<{ teamId: string }> }) {
   const { teamId } = await params;
   const user = await getCurrentUser();
-  const team = await prisma.team.findUnique({ where: { id: teamId }, include: { projects: { where: projectWhere(user, "project.read") } } });
+  const team = await prisma.team.findUnique({
+    where: { id: teamId },
+    include: {
+      projects: { where: projectWhere(user, "issue.create") },
+      _count: { select: { projects: { where: projectWhere(user, "project.read") } } },
+    },
+  });
   if (!team) notFound();
 
   const allowed = await isAllowed(user, { action: "team.read", teamId });
@@ -38,17 +44,19 @@ export default async function TeamIssuesPage({ params }: { params: Promise<{ tea
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       <TeamHeader name={team.name} isPrivate={team.isPrivate}>
-        <CreateIssueDialog
-          projects={projects}
-          users={users}
-          trigger={
-            <Button variant="primary" size="sm">
-              <Plus className="h-3.5 w-3.5" /> New issue
-            </Button>
-          }
-        />
+        {projects.length > 0 && (
+          <CreateIssueDialog
+            projects={projects}
+            users={users}
+            trigger={
+              <Button variant="primary" size="sm">
+                <Plus className="h-3.5 w-3.5" /> New issue
+              </Button>
+            }
+          />
+        )}
       </TeamHeader>
-      <Board issues={issues} showProject={team.projects.length > 1} />
+      <Board issues={issues} showProject={team._count.projects > 1} />
     </div>
   );
 }

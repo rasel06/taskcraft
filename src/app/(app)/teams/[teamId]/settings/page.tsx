@@ -47,6 +47,7 @@ export default async function TeamSettingsPage({ params }: { params: Promise<{ t
               team={team}
               allUsers={allUsers}
               canManage={canUpdate}
+              canChangeLead={canManageMembers}
             />
           </section>
           <section className="flex flex-col gap-3">

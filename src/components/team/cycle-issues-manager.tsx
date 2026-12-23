@@ -14,10 +14,13 @@ export function CycleIssuesManager({
   cycleId,
   cycleIssues,
   availableIssues,
+  canUpdate,
 }: {
   cycleId: string;
   cycleIssues: IssueView[];
   availableIssues: IssueView[];
+  // Whoever may edit the cycle can plan any issue; others only issues they can edit.
+  canUpdate: boolean;
 }) {
   const router = useRouter();
   const [pendingId, setPendingId] = React.useState<string | null>(null);
@@ -46,20 +49,24 @@ export function CycleIssuesManager({
     }
   }
 
+  if (!canUpdate && availableIssues.length === 0 && cycleIssues.length === 0) return null;
+
   return (
     <div className="flex flex-col gap-2 border-b border-border px-5 py-3">
-      <Select value="" onValueChange={add}>
-        <SelectTrigger className="h-8 w-72">
-          <SelectValue placeholder={availableIssues.length ? "Add issue to cycle..." : "No more issues to add"} />
-        </SelectTrigger>
-        <SelectContent>
-          {availableIssues.map((i) => (
-            <SelectItem key={i.id} value={i.id} icon={<StatusIcon status={i.status} projectId={i.projectId} />}>
-              {i.id} · {i.title}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      {(canUpdate || availableIssues.length > 0) && (
+        <Select value="" onValueChange={add}>
+          <SelectTrigger className="h-8 w-72">
+            <SelectValue placeholder={availableIssues.length ? "Add issue to cycle..." : "No more issues to add"} />
+          </SelectTrigger>
+          <SelectContent>
+            {availableIssues.map((i) => (
+              <SelectItem key={i.id} value={i.id} icon={<StatusIcon status={i.status} projectId={i.projectId} />}>
+                {i.id} · {i.title}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
 
       {cycleIssues.length > 0 && (
         <ul className="flex flex-col gap-1">
@@ -72,14 +79,16 @@ export function CycleIssuesManager({
               <span className="text-faint-foreground">{i.id}</span>
               <span className="min-w-0 flex-1 truncate text-foreground">{i.title}</span>
               <PriorityIcon priority={i.priority} />
-              <button
-                onClick={() => remove(i.id)}
-                disabled={pendingId === i.id}
-                className="text-faint-foreground hover:text-red-400"
-                title="Remove from cycle"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+              {(canUpdate || i.canEdit) && (
+                <button
+                  onClick={() => remove(i.id)}
+                  disabled={pendingId === i.id}
+                  className="text-faint-foreground hover:text-red-400"
+                  title="Remove from cycle"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </li>
           ))}
         </ul>
