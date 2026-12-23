@@ -158,10 +158,17 @@ async function build() {
   };
 }
 
+// The database may return the same rows in a different order each time.
+function sorted(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sorted).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+  if (!value || typeof value !== "object" || value instanceof Date) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, sorted(v)]));
+}
+
 // Everything a call could have changed, to prove a refused one changed nothing.
 async function snapshot(w: World) {
   return JSON.stringify(
-    await Promise.all([
+    sorted(await Promise.all([
       prisma.team.findUnique({
         where: { id: w.team },
         include: { members: true, cycles: true, projects: { include: { members: true, milestones: true, issueStatuses: true, issues: { include: { comments: true, activity: true } } } } },
@@ -171,7 +178,9 @@ async function snapshot(w: World) {
       prisma.projectStatus.findMany({ where: { name: { contains: run } }, orderBy: { id: "asc" } }),
       prisma.issueStatusPreset.findMany({ where: { name: { contains: run } }, orderBy: { id: "asc" } }),
       prisma.team.count({ where: { name: run } }),
-    ]),
+    ])),
+    null,
+    1,
   );
 }
 
@@ -221,7 +230,12 @@ for (const [index, preset] of [null, ...PRESETS].entries()) {
         if (!error) wrong.push(`${name}, as ${people[letter]}: should be refused, but worked`);
         else if (!REFUSED.test(error.message)) wrong.push(`${name}, as ${people[letter]}: refused for another reason: ${error.message}`);
       }
-      if (refused.length > 0 && (await snapshot(w)) !== clean) wrong.push(`${name}: refused, but something changed`);
+      if (refused.length > 0) {
+        const now = await snapshot(w);
+        const before = clean.split("\n");
+        const changed = now.split("\n").filter((line, i) => line !== before[i]);
+        if (now !== clean) wrong.push(`${name}: refused, but something changed: ${changed.slice(0, 3).join(" ")}`);
+      }
 
       for (const letter of letters.filter((l) => allowed.includes(l))) {
         const error = await attempt(letter);
