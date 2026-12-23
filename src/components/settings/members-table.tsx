@@ -6,6 +6,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { EditMemberDialog } from "@/components/settings/edit-member-dialog";
 import { ResetPasswordDialog } from "@/components/settings/reset-password-dialog";
+import { UnlockMemberButton } from "@/components/settings/unlock-member-button";
 import { DeleteMemberDialog } from "@/components/settings/delete-member-dialog";
 
 interface MemberRow {
@@ -18,6 +19,7 @@ interface MemberRow {
   avatarUrl: string | null;
   role: { id: string; name: string } | null;
   teamMemberships: { id: string; team: { identifier: string } }[];
+  locked: boolean;
   canUpdate: boolean;
   canResetPassword: boolean;
   canDelete: boolean;
@@ -67,7 +69,17 @@ export function MembersTable({
         <div className="flex items-center gap-2.5">
           <UserAvatar user={m} className="h-7 w-7 shrink-0" />
           <div className="min-w-0">
-            <div className="truncate text-foreground">{m.name}</div>
+            <div className="flex items-center gap-1.5">
+              <span className="truncate text-foreground">{m.name}</span>
+              {m.locked && (
+                <span
+                  title="Too many wrong passwords. Unlocks by itself after 15 minutes."
+                  className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-950 dark:text-amber-400"
+                >
+                  Locked
+                </span>
+              )}
+            </div>
             <div className="truncate text-[11px] text-muted-foreground">{m.email}</div>
           </div>
         </div>
@@ -131,6 +143,7 @@ export function MembersTable({
               roles={roles.filter((r) => r.assignable)}
             />
           )}
+          {m.locked && m.canResetPassword && <UnlockMemberButton userId={m.id} name={m.name} />}
           {m.canResetPassword && <ResetPasswordDialog userId={m.id} name={m.name} />}
           {m.canDelete && <DeleteMemberDialog userId={m.id} name={m.name} />}
         </div>

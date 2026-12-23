@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { changedFields, recordAudit } from "@/lib/audit";
 import { authorize } from "@/lib/auth";
 import { dispatchNotification, teamRecipients, appUrl } from "@/lib/notify";
 import { pickFields } from "@/lib/utils";
@@ -37,19 +38,23 @@ export async function createTeam(input: {
   if (!lead) throw new Error("Team lead not found");
 
   const memberIds = new Set([user.id, leadId]);
-  const team = await prisma.team.create({
-    data: {
-      name,
-      identifier,
-      timezone: input.timezone,
-      isPrivate: input.isPrivate,
-      icon: input.icon,
-      color: input.color,
-      leadId,
-      members: {
-        create: Array.from(memberIds).map((id) => ({ userId: id, role: id === leadId ? "ADMIN" : "MEMBER" })),
+  const team = await prisma.$transaction(async (tx) => {
+    const created = await tx.team.create({
+      data: {
+        name,
+        identifier,
+        timezone: input.timezone,
+        isPrivate: input.isPrivate,
+        icon: input.icon,
+        color: input.color,
+        leadId,
+        members: {
+          create: Array.from(memberIds).map((id) => ({ userId: id, role: id === leadId ? "ADMIN" : "MEMBER" })),
+        },
       },
-    },
+    });
+    await recordAudit({ action: "team.created", actor: user, target: created, changes: [{ field: "lead", to: lead.name }] }, tx);
+    return created;
   });
 
   if (input.cloneFromTeamId) {
@@ -80,10 +85,14 @@ export async function updateTeam(
   input = pickFields(input, TEAM_EDITABLE_FIELDS);
   const before = await prisma.team.findUnique({
     where: { id: teamId },
-    select: { name: true, leadId: true, lead: { select: { name: true } } },
+    select: { name: true, isPrivate: true, leadId: true, lead: { select: { name: true } } },
   });
   if (!before) throw new Error("Team not found");
 
+  const newLead =
+    input.leadId && input.leadId !== before.leadId
+      ? await prisma.user.findUnique({ where: { id: input.leadId }, select: { name: true } })
+      : null;
   if (input.leadId && input.leadId !== before.leadId) {
     // A new lead joins the team, so this needs the right to add members too.
     await authorize({ action: "team.manage_members", teamId });
@@ -93,11 +102,18 @@ export async function updateTeam(
       update: {},
     });
   }
-  const team = await prisma.team.update({ where: { id: teamId }, data: input });
+  const describe = (name: string, isPrivate: boolean, lead?: string) => ({ name, visibility: isPrivate ? "private" : "public", lead });
+  const changes = changedFields(
+    describe(before.name, before.isPrivate, before.lead?.name),
+    describe(input.name ?? before.name, input.isPrivate ?? before.isPrivate, newLead?.name ?? before.lead?.name),
+  );
+  const [team] = await prisma.$transaction([
+    prisma.team.update({ where: { id: teamId }, data: input }),
+    ...(changes.length > 0 ? [recordAudit({ action: "team.updated", actor, target: { id: teamId, name: input.name ?? before.name }, changes })] : []),
+  ]);
   revalidatePath("/", "layout");
 
   if (input.leadId && input.leadId !== before.leadId) {
-    const newLead = await prisma.user.findUnique({ where: { id: input.leadId }, select: { name: true } });
     const recipients = await teamRecipients(teamId);
     if (recipients.length > 0) {
       await dispatchNotification(
@@ -119,15 +135,21 @@ export async function updateTeam(
 
 export async function addTeamMember(teamId: string, userId: string) {
   const actor = await authorize({ action: "team.manage_members", teamId });
-  const [team, addedUser] = await Promise.all([
+  const [team, addedUser, already] = await Promise.all([
     prisma.team.findUnique({ where: { id: teamId }, select: { name: true } }),
     prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
+    prisma.teamMember.count({ where: { teamId, userId } }),
   ]);
-  const member = await prisma.teamMember.upsert({
-    where: { teamId_userId: { teamId, userId } },
-    create: { teamId, userId },
-    update: {},
-  });
+  const [member] = await prisma.$transaction([
+    prisma.teamMember.upsert({
+      where: { teamId_userId: { teamId, userId } },
+      create: { teamId, userId },
+      update: {},
+    }),
+    ...(team && addedUser && already === 0
+      ? [recordAudit({ action: "team.member_added", actor, target: { id: userId, name: addedUser.name }, changes: [{ field: "team", to: team.name }] })]
+      : []),
+  ]);
   revalidatePath(`/teams/${teamId}/settings`);
 
   if (team) {
@@ -160,12 +182,18 @@ export async function removeTeamMember(teamId: string, userId: string) {
   }
 
   const recipients = await teamRecipients(teamId);
-  const removedUser = recipients.find((u) => u.id === userId);
+  const removed = await prisma.teamMember.findUnique({
+    where: { teamId_userId: { teamId, userId } },
+    select: { user: { select: { name: true } } },
+  });
 
   // Project members must be in the team, so leaving it also leaves its projects.
   await prisma.$transaction([
     prisma.projectMember.deleteMany({ where: { userId, project: { teamId } } }),
     prisma.teamMember.deleteMany({ where: { teamId, userId } }),
+    ...(team && removed
+      ? [recordAudit({ action: "team.member_removed", actor, target: { id: userId, name: removed.user.name }, changes: [{ field: "team", from: team.name }] })]
+      : []),
   ]);
   revalidatePath(`/teams/${teamId}/settings`);
 
@@ -173,7 +201,7 @@ export async function removeTeamMember(teamId: string, userId: string) {
     await dispatchNotification(
       recipients,
       teamMemberRemovedMessage({
-        memberName: removedUser?.name ?? "A member",
+        memberName: removed?.user.name ?? "A member",
         teamName: team.name,
         actorName: actor.name,
         url: appUrl(`/teams/${teamId}/settings`),

@@ -30,6 +30,7 @@ const src = new URL("../src/", import.meta.url);
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (STUBS[specifier]) return nextResolve(new URL(`./stubs/${STUBS[specifier]}.mjs`, import.meta.url).href, context);
+    if (specifier === "next/server") return nextResolve("next/server.js", context);
     if (!specifier.startsWith("@/")) return nextResolve(specifier, context);
     const file = [".ts", "/index.ts"].map((end) => new URL(specifier.slice(2) + end, src)).find((url) => existsSync(url));
     return nextResolve(file?.href ?? specifier, context);

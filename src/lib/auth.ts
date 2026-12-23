@@ -51,13 +51,10 @@ export async function destroySession() {
   cookieStore.delete(SESSION_COOKIE);
 }
 
-export async function destroyAllSessionsForUser(userId: string) {
-  await prisma.session.deleteMany({
-    where: { userId },
-  });
-}
-
-export async function getCurrentUser() {
+// Whoever the session belongs to, even when they still have to choose a new
+// password. Only for the change-password page and action; everything else uses
+// getCurrentUser().
+export async function getSessionUser() {
   const cookieStore = await cookies();
 
   const sessionId = cookieStore.get(SESSION_COOKIE)?.value;
@@ -90,6 +87,13 @@ export async function getCurrentUser() {
   }
 
   return session.user;
+}
+
+// The signed-in user. Someone who must change their password first counts as
+// not signed in, so no page, action or file is open to them until they have.
+export async function getCurrentUser() {
+  const user = await getSessionUser();
+  return user?.mustChangePassword ? null : user;
 }
 
 type AuthUser = {

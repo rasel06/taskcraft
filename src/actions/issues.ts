@@ -6,6 +6,7 @@ import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
+import { recordAudit } from "@/lib/audit";
 
 import {
   authorize,
@@ -662,7 +663,7 @@ export async function updateIssue(
 }
 
 export async function deleteIssue(issueId: string) {
-  await authorize({ action: "issue.delete", issueId });
+  const actor = await authorize({ action: "issue.delete", issueId });
 
   /*
    * Capture attachment paths before deleting
@@ -675,6 +676,7 @@ export async function deleteIssue(issueId: string) {
     },
 
     select: {
+      title: true,
       attachments: true,
       comments: { select: { attachments: { select: { url: true } } } },
     },
@@ -695,11 +697,10 @@ export async function deleteIssue(issueId: string) {
    * If this succeeds, the files are no longer
    * referenced by the application.
    */
-  await prisma.issue.delete({
-    where: {
-      id: issueId,
-    },
-  });
+  await prisma.$transaction([
+    prisma.issue.delete({ where: { id: issueId } }),
+    recordAudit({ action: "issue.deleted", actor, target: { id: issueId, name: `${issueId} ${issue.title}` } }),
+  ]);
 
   /*
    * Remove the corresponding physical files

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { recordAudit } from "@/lib/audit";
 import { authorize } from "@/lib/auth";
 import { isHexColor, isProjectStatusCategory } from "@/lib/project-status";
 
@@ -85,12 +86,15 @@ export async function updateIssueStatusPreset(id: string, input: PresetInput) {
 }
 
 export async function deleteIssueStatusPreset(id: string) {
-  await authorize({ action: "issue_status.delete" });
+  const actor = await authorize({ action: "issue_status.delete" });
   const inUse = await prisma.issueStatus.count({ where: { presetId: id } });
   if (inUse > 0) {
     throw new Error(`Used by ${inUse} project${inUse === 1 ? "" : "s"}. Remove it from their workflows first.`);
   }
-  await prisma.issueStatusPreset.delete({ where: { id } });
+  await prisma.$transaction(async (tx) => {
+    const preset = await tx.issueStatusPreset.delete({ where: { id } });
+    await recordAudit({ action: "status.deleted", actor, target: preset, changes: [{ field: "kind", from: "status preset" }] }, tx);
+  });
   revalidate();
 }
 

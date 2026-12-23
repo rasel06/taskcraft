@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { recordAudit } from "@/lib/audit";
 import { authorize } from "@/lib/auth";
 
 export async function addMilestone(projectId: string, input: { name: string; description?: string }) {
@@ -31,7 +32,11 @@ export async function updateMilestone(
 }
 
 export async function deleteMilestone(milestoneId: string) {
-  await authorize({ action: "milestone.delete", milestoneId });
-  const milestone = await prisma.milestone.delete({ where: { id: milestoneId } });
+  const actor = await authorize({ action: "milestone.delete", milestoneId });
+  const milestone = await prisma.$transaction(async (tx) => {
+    const milestone = await tx.milestone.delete({ where: { id: milestoneId } });
+    await recordAudit({ action: "milestone.deleted", actor, target: milestone }, tx);
+    return milestone;
+  });
   revalidatePath(`/projects/${milestone.projectId}`);
 }

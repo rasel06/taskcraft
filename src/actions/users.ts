@@ -2,7 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser, hashPassword, verifyPassword, destroyAllSessionsForUser } from "@/lib/auth";
+import { recordAudit } from "@/lib/audit";
+import { getCurrentUser, getSessionUser, hashPassword } from "@/lib/auth";
+import { LOCK_MINUTES } from "@/lib/login-errors";
+import { checkPassword } from "@/lib/login-guard";
+import { passwordProblem } from "@/lib/passwords";
 
 export async function updateProfile(userId: string, input: { name: string; avatarUrl?: string | null }) {
   const currentUser = await getCurrentUser();
@@ -18,19 +22,27 @@ export async function updateProfile(userId: string, input: { name: string; avata
   revalidatePath("/", "layout");
 }
 
-export async function changeOwnPassword(input: { currentPassword: string; newPassword: string }) {
-  const user = await getCurrentUser();
+// Also open to someone who must change their password before anything else.
+// Problems are returned, not thrown: thrown messages don't reach the browser in
+// production.
+export async function changeOwnPassword(input: { currentPassword: string; newPassword: string }): Promise<{ error: string | null }> {
+  const user = await getSessionUser();
   if (!user) throw new Error("Not signed in");
 
-  const valid = await verifyPassword(input.currentPassword, user.passwordHash);
-  if (!valid) throw new Error("Current password is incorrect");
+  const problem = passwordProblem(input.newPassword);
+  if (problem) return { error: problem };
 
-  if (input.newPassword.length < 8) {
-    throw new Error("New password must be at least 8 characters");
-  }
+  const result = await checkPassword(user, input.currentPassword);
+  if (result === "locked") return { error: `Too many wrong passwords. Try again in ${LOCK_MINUTES} minutes` };
+  if (result === "wrong") return { error: "Current password is incorrect" };
+  if (input.newPassword === input.currentPassword) return { error: "Choose a password you aren't using now" };
 
   const passwordHash = await hashPassword(input.newPassword);
-  await prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
-  await destroyAllSessionsForUser(user.id);
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: user.id }, data: { passwordHash, mustChangePassword: false } }),
+    prisma.session.deleteMany({ where: { userId: user.id } }),
+    recordAudit({ action: "password.changed", actor: user }),
+  ]);
   revalidatePath("/settings/security");
+  return { error: null };
 }

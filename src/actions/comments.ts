@@ -5,6 +5,7 @@ import path from "path";
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { recordAudit } from "@/lib/audit";
 import { authorize, getCurrentUser } from "@/lib/auth";
 import { projectWhere } from "@/lib/policy";
 import { isAllowedAttachment, MAX_ATTACHMENT_SIZE } from "@/lib/attachments";
@@ -217,6 +218,7 @@ export async function deleteComment(commentId: string) {
   const existing = await prisma.issueComment.findUnique({
     where: { id: commentId },
     include: {
+      user: { select: { name: true } },
       attachments: {
         select: {
           url: true,
@@ -245,6 +247,16 @@ export async function deleteComment(commentId: string) {
         userId: user.id,
       },
     });
+
+    await recordAudit(
+      {
+        action: "comment.deleted",
+        actor: user,
+        target: { id: commentId, name: `Comment on ${existing.issueId}` },
+        changes: [{ field: "written by", from: existing.user?.name }, { field: "replies", from: String(existing.replies.length) }],
+      },
+      tx,
+    );
   });
 
   await Promise.all(files.map((file) => deleteUpload(file.url)));

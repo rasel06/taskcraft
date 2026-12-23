@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { changedFields, recordAudit } from "@/lib/audit";
 import { authorize } from "@/lib/auth";
 import { assertAccessManagerRemains } from "@/lib/access-managers";
 import { coversGrants, isLockedRole, parseGrants, serializeGrants, withRequiredReads, type Grants } from "@/lib/grants";
@@ -38,8 +39,10 @@ export async function createRole(input: { name: string; permissions: Grants }) {
   const existing = await prisma.workspaceRole.findUnique({ where: { name } });
   if (existing) throw new Error(`A role named "${name}" already exists`);
 
-  const role = await prisma.workspaceRole.create({
-    data: { name, permissions: serializeGrants(grants) },
+  const role = await prisma.$transaction(async (tx) => {
+    const created = await tx.workspaceRole.create({ data: { name, permissions: serializeGrants(grants) } });
+    await recordAudit({ action: "role.created", actor, target: created, changes: changedFields({}, grants) }, tx);
+    return created;
   });
 
   revalidatePath("/settings/roles");
@@ -68,7 +71,14 @@ export async function updateRole(roleId: string, input: { name?: string; permiss
     await assertAccessManagerRemains({ roleId, permissions: data.permissions });
   }
 
-  const role = await prisma.workspaceRole.update({ where: { id: roleId }, data });
+  const changes = [
+    ...changedFields({ name: current.name }, { name: data.name ?? current.name }),
+    ...changedFields(parseGrants(current.permissions), parseGrants(data.permissions ?? current.permissions)),
+  ];
+  const [role] = await prisma.$transaction([
+    prisma.workspaceRole.update({ where: { id: roleId }, data }),
+    ...(changes.length > 0 ? [recordAudit({ action: "role.updated", actor, target: { id: roleId, name: data.name ?? current.name }, changes })] : []),
+  ]);
   revalidatePath("/settings/roles");
   revalidatePath("/members");
   revalidatePath("/", "layout");
@@ -84,6 +94,9 @@ export async function deleteRole(roleId: string) {
   if (role.isSystem) throw new Error("Built-in roles can't be deleted");
   if (role._count.users > 0) throw new Error("Reassign members off this role before deleting it");
 
-  await prisma.workspaceRole.delete({ where: { id: roleId } });
+  await prisma.$transaction([
+    prisma.workspaceRole.delete({ where: { id: roleId } }),
+    recordAudit({ action: "role.deleted", actor, target: role, changes: changedFields(parseGrants(role.permissions), {}) }),
+  ]);
   revalidatePath("/settings/roles");
 }

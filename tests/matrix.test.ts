@@ -95,6 +95,7 @@ const cases: Record<string, [Row, (w: World) => Promise<unknown>]> = {
   "create a member": [ADMIN_ONLY, () => members.createMember({ ...person(), password: "password1" })],
   "edit a member": [ADMIN_ONLY, () => members.updateMember(ids.target, person())],
   "reset a member's password": [ADMIN_ONLY, () => members.resetMemberPassword(ids.target, "password1")],
+  "unlock a member": [ADMIN_ONLY, () => members.unlockMember(ids.target)],
   "delete a member": [ADMIN_ONLY, (w) => members.deleteMember(w.spare)],
 
   "create a role": [ADMIN_ONLY, () => roles.createRole({ name: `new-${run}-${randomUUID()}`, permissions: {} })],
@@ -196,6 +197,7 @@ before(async () => {
 
 after(async () => {
   await prisma.team.deleteMany({ where: { OR: [{ id: { in: teamIds } }, { name: run }] } });
+  await prisma.auditEvent.deleteMany({ where: { actorId: { in: Object.values(ids) } } });
   await prisma.user.deleteMany({ where: { email: { contains: run } } });
   await prisma.workspaceRole.deleteMany({ where: { name: { contains: run } } });
   await prisma.projectStatus.deleteMany({ where: { name: { contains: run } } });

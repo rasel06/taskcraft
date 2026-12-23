@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { authorize, hashPassword, destroyAllSessionsForUser } from "@/lib/auth";
+import { changedFields, recordAudit } from "@/lib/audit";
+import { authorize, hashPassword } from "@/lib/auth";
 import { assertAccessManagerRemains } from "@/lib/access-managers";
 import { coversGrants, parseGrants } from "@/lib/grants";
 
@@ -10,27 +11,30 @@ type Actor = Awaited<ReturnType<typeof authorize>>;
 
 // Nobody may hand out a role that carries permissions they don't hold themselves.
 async function assertCanAssignRole(actor: Actor, roleId: string | null) {
-  if (!roleId) return;
-  const role = await prisma.workspaceRole.findUnique({ where: { id: roleId }, select: { permissions: true } });
+  if (!roleId) return null;
+  const role = await prisma.workspaceRole.findUnique({ where: { id: roleId }, select: { name: true, permissions: true } });
   if (!role) throw new Error("Role not found");
   if (!coversGrants(parseGrants(actor.role?.permissions), parseGrants(role.permissions))) {
     throw new Error("You can't assign a role with more permissions than your own");
   }
+  return role;
 }
 
 // Nor may they edit, reset or remove an account with more access than their own.
 async function assertCanManageMember(actor: Actor, userId: string) {
-  const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: { select: { permissions: true } } } });
+  const target = await prisma.user.findUnique({ where: { id: userId }, include: { role: { select: { name: true, permissions: true } } } });
   if (!target) throw new Error("Member not found");
   if (!coversGrants(parseGrants(actor.role?.permissions), parseGrants(target.role?.permissions))) {
     throw new Error("You can't manage a member who has more permissions than you");
   }
+  return target;
 }
 
 export async function listMembers() {
   await authorize({ action: "member.read" });
   return prisma.user.findMany({
     orderBy: { createdAt: "asc" },
+    omit: { passwordHash: true },
     include: { teamMemberships: { include: { team: true } }, role: true },
   });
 }
@@ -63,7 +67,7 @@ export async function createMember(input: {
   roleId: string | null;
 }) {
   const actor = await authorize({ action: "member.create" });
-  await assertCanAssignRole(actor, input.roleId);
+  const role = await assertCanAssignRole(actor, input.roleId);
 
   const name = input.name.trim();
   const email = input.email.trim().toLowerCase();
@@ -82,8 +86,12 @@ export async function createMember(input: {
   await assertUnique("mobile", mobile);
 
   const passwordHash = await hashPassword(input.password);
-  await prisma.user.create({
-    data: { name, email, bankId, fileNumber, mobile, passwordHash, roleId: input.roleId },
+  await prisma.$transaction(async (tx) => {
+    const member = await tx.user.create({
+      // Whoever adds them knows this password, so they choose their own at first sign-in.
+      data: { name, email, bankId, fileNumber, mobile, passwordHash, roleId: input.roleId, mustChangePassword: true },
+    });
+    await recordAudit({ action: "member.created", actor, target: member, changes: [{ field: "role", to: role?.name }] }, tx);
   });
 
   revalidatePath("/members");
@@ -94,8 +102,8 @@ export async function updateMember(
   input: { name: string; email: string; bankId: string; fileNumber: string; mobile: string; roleId: string | null },
 ) {
   const admin = await authorize({ action: "member.update" });
-  await assertCanManageMember(admin, userId);
-  await assertCanAssignRole(admin, input.roleId);
+  const before = await assertCanManageMember(admin, userId);
+  const newRole = await assertCanAssignRole(admin, input.roleId);
 
   const name = input.name.trim();
   const email = input.email.trim().toLowerCase();
@@ -107,7 +115,6 @@ export async function updateMember(
   }
   if (!EMAIL_RE.test(email)) throw new Error("Enter a valid email address");
 
-  const newRole = input.roleId ? await prisma.workspaceRole.findUnique({ where: { id: input.roleId } }) : null;
   await assertAccessManagerRemains({ userId, permissions: newRole?.permissions });
 
   await assertUnique("email", email, userId);
@@ -115,10 +122,19 @@ export async function updateMember(
   await assertUnique("fileNumber", fileNumber, userId);
   await assertUnique("mobile", mobile, userId);
 
-  await prisma.user.update({
-    where: { id: userId },
-    data: { name, email, bankId, fileNumber, mobile, roleId: input.roleId },
-  });
+  // Contact details are logged as changed, without the values (see recordAudit).
+  const details = { email, "bank ID": bankId, "file number": fileNumber, mobile };
+  const changes = [
+    ...changedFields({ name: before.name, role: before.role?.name }, { name, role: newRole?.name }),
+    ...changedFields(
+      { email: before.email, "bank ID": before.bankId, "file number": before.fileNumber, mobile: before.mobile },
+      details,
+    ).map(({ field }) => ({ field })),
+  ];
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: userId }, data: { name, email, bankId, fileNumber, mobile, roleId: input.roleId } }),
+    ...(changes.length > 0 ? [recordAudit({ action: "member.updated", actor: admin, target: { id: userId, name }, changes })] : []),
+  ]);
 
   revalidatePath("/members");
   revalidatePath("/", "layout");
@@ -126,19 +142,37 @@ export async function updateMember(
 
 export async function resetMemberPassword(userId: string, newPassword: string) {
   const actor = await authorize({ action: "member.reset_password" });
-  await assertCanManageMember(actor, userId);
+  const target = await assertCanManageMember(actor, userId);
   if (newPassword.length < 8) throw new Error("Password must be at least 8 characters");
 
   const passwordHash = await hashPassword(newPassword);
-  await prisma.user.update({ where: { id: userId }, data: { passwordHash } });
-  await destroyAllSessionsForUser(userId);
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash, mustChangePassword: true, failedLogins: 0, lockedUntil: null },
+    }),
+    prisma.session.deleteMany({ where: { userId } }),
+    recordAudit({ action: "password.reset", actor, target }),
+  ]);
+  revalidatePath("/members");
+}
+
+// Ends the wait after too many wrong passwords. Resetting the password does so
+// too, so this asks for the same permission.
+export async function unlockMember(userId: string) {
+  const actor = await authorize({ action: "member.reset_password" });
+  const target = await assertCanManageMember(actor, userId);
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: userId }, data: { failedLogins: 0, lockedUntil: null } }),
+    recordAudit({ action: "member.unlocked", actor, target }),
+  ]);
   revalidatePath("/members");
 }
 
 export async function deleteMember(userId: string) {
   const admin = await authorize({ action: "member.delete" });
   if (userId === admin.id) throw new Error("You can't delete your own account");
-  await assertCanManageMember(admin, userId);
+  const target = await assertCanManageMember(admin, userId);
 
   await assertAccessManagerRemains({ userId, permissions: null });
 
@@ -147,7 +181,10 @@ export async function deleteMember(userId: string) {
     throw new Error("Reassign their projects to a different lead before deleting this member");
   }
 
-  await prisma.user.delete({ where: { id: userId } });
+  await prisma.$transaction([
+    prisma.user.delete({ where: { id: userId } }),
+    recordAudit({ action: "member.deleted", actor: admin, target, changes: [{ field: "role", from: target.role?.name }] }),
+  ]);
   revalidatePath("/members");
   revalidatePath("/", "layout");
 }

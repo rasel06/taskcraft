@@ -128,7 +128,7 @@ export function InviteMemberDialog({ roles }: { roles: { id: string; name: strin
                   htmlFor="member-password"
                   required
                   error={passwordError}
-                  hint="At least 8 characters."
+                  hint="At least 8 characters. They choose their own when they first sign in."
                 >
                   <Input
                     id="member-password"

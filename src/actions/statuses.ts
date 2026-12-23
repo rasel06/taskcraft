@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { recordAudit } from "@/lib/audit";
 import { authorize } from "@/lib/auth";
 import { isHexColor, isProjectStatusCategory, type StatusKind } from "@/lib/project-status";
 import type { Prisma } from "@prisma/client";
@@ -36,6 +37,7 @@ interface Scope {
   kind: StatusKind;
   // Set for issue statuses (the owning project); null for project statuses.
   projectId: string | null;
+  actor: { id: string; name: string };
 }
 
 // Row filter for the status table within a scope.
@@ -62,13 +64,13 @@ async function authorizeStatus(
 ): Promise<Scope> {
   assertKind(kind);
   if (kind === "project") {
-    await authorize({ action: `project_status.${action}` });
-    return { kind, projectId: null };
+    const actor = await authorize({ action: `project_status.${action}` });
+    return { kind, projectId: null, actor };
   }
   if (!projectId) throw new Error("Project is required");
-  await authorize({ action: `issue_status.${action}` });
+  const actor = await authorize({ action: `issue_status.${action}` });
   await authorize({ action: "project.read", projectId });
-  return { kind, projectId };
+  return { kind, projectId, actor };
 }
 
 // Fetch a status and make sure it belongs to the scope being edited.
@@ -192,6 +194,15 @@ export async function deleteStatus(
   await prisma.$transaction(async (tx) => {
     if (replacementName) await moveOwners(scope, tx, target.name, replacementName);
     await statusTable(scope.kind, tx).delete({ where: { id } });
+    await recordAudit(
+      {
+        action: "status.deleted",
+        actor: scope.actor,
+        target: { id, name: target.name },
+        changes: [{ field: "kind", from: `${LABEL[scope.kind]} status` }, ...(replacementName ? [{ field: `${LABEL[scope.kind]}s moved to`, to: replacementName }] : [])],
+      },
+      tx,
+    );
   });
   revalidate(scope);
   return { moved: inUse, to: replacementName };

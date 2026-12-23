@@ -60,6 +60,7 @@ beforeEach(async () => {
 
 after(async () => {
   await prisma.team.deleteMany({ where: { id: teamId } });
+  await prisma.auditEvent.deleteMany({ where: { actorId: { in: userIds } } });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   await prisma.workspaceRole.deleteMany({ where: { id: { in: roleIds } } });
   await prisma.$disconnect();
@@ -86,7 +87,7 @@ test("every server action refuses signed-out users and roles without grants", as
     createIssue: [{ title: "x", projectId, status: "", priority: "High" }], updateIssue: [issue.id, { title: "y" }], deleteIssue: [issue.id],
     uploadIssueAttachment: [projectId, new FormData()], getIssueTimeline: [issue.id],
     uploadCommentAttachment: [issue.id, new FormData()], addComment: [issue.id, "x"], updateComment: [comment.id, "y"], deleteComment: [comment.id],
-    listMembers: [], createMember: [details], updateMember: [ids.member, details], resetMemberPassword: [ids.member, "password1"], deleteMember: [ids.member],
+    listMembers: [], createMember: [details], updateMember: [ids.member, details], resetMemberPassword: [ids.member, "password1"], unlockMember: [ids.member], deleteMember: [ids.member],
     createRole: [{ name: "x", permissions: {} }], updateRole: [memberRoleId, { name: "x" }], deleteRole: [memberRoleId],
     createStatus: ["project", status], updateStatus: ["project", "x", status], setDefaultStatus: ["project", "x"],
     reorderStatuses: ["project", []], deleteStatus: ["issue", "x", null, projectId],

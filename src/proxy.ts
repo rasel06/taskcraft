@@ -3,6 +3,7 @@ import { SESSION_COOKIE } from "@/lib/session-cookie";
 import { prisma } from "@/lib/prisma";
 
 const PUBLIC_PATHS = ["/login"];
+const CHANGE_PASSWORD_PATH = "/change-password";
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -10,9 +11,14 @@ export async function proxy(request: NextRequest) {
   const isPublic = PUBLIC_PATHS.some((p) => pathname === p);
 
   let hasValidSession = false;
+  let mustChangePassword = false;
   if (sessionId) {
-    const session = await prisma.session.findUnique({ where: { id: sessionId } });
+    const session = await prisma.session.findUnique({
+      where: { id: sessionId },
+      include: { user: { select: { mustChangePassword: true } } },
+    });
     hasValidSession = !!session && session.expiresAt >= new Date();
+    mustChangePassword = hasValidSession && !!session?.user.mustChangePassword;
   }
 
   if (!hasValidSession && !isPublic) {
@@ -24,7 +30,15 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
-  if (hasValidSession && isPublic) {
+  if (mustChangePassword) {
+    if (pathname === CHANGE_PASSWORD_PATH) return NextResponse.next();
+    const url = request.nextUrl.clone();
+    url.pathname = CHANGE_PASSWORD_PATH;
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
+  if (hasValidSession && (isPublic || pathname === CHANGE_PASSWORD_PATH)) {
     const url = request.nextUrl.clone();
     url.pathname = "/inbox";
     url.search = "";

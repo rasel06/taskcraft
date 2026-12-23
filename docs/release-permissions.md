@@ -1,6 +1,6 @@
-# Release checklist: CRUD permissions
+# Release checklist: CRUD permissions and login safety
 
-For whoever releases the `feat/permission-enforcement` branch to production.
+For whoever releases the `feat/login-safety-audit` branch, which includes `feat/permission-enforcement`, to production.
 
 The new version ignores the old permission keys, so the database has to be prepared **before** the new app starts. The preparation only adds data, and the current app keeps working while you do it. People are only interrupted during step 6.
 
@@ -25,6 +25,7 @@ docker push "$NEW" && docker push "$NEW-tools"
 ```
 
 - [ ] A time is agreed with the team. Allow for a short interruption in step 6.
+- [ ] The team knows that anyone still using the starting password must choose a new one at their next sign-in, and that five wrong passwords lock an account for 15 minutes.
 - [ ] Someone who knows the projects is available to review the plan in step 5.
 
 ## 1. Prepare the server
@@ -74,7 +75,7 @@ find "$WORK/uploads" -type f | wc -l
 
 - [ ] Copy `before.dump` and `uploads` to another machine.
 
-## 4. Add the new column
+## 4. Add the new columns and table
 
 Preview first:
 
@@ -82,7 +83,13 @@ Preview first:
 tools npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --script
 ```
 
-**Expect:** only `ADD COLUMN "creatorId" TEXT` on `Project`, and its foreign key. **Stop if there is any `DROP` or any other table**: production then differs from what this release was tested with.
+**Expect** only these:
+
+- on `Project`: `ADD COLUMN "creatorId" TEXT` and its foreign key
+- on `User`: `ADD COLUMN` for `failedLogins`, `lockedUntil` and `mustChangePassword`
+- `CREATE TABLE "AuditEvent"` and its two indexes
+
+**Stop if there is any `DROP` or any other table**: production then differs from what this release was tested with.
 
 ```bash
 tools npx prisma db push --skip-generate
@@ -174,7 +181,7 @@ tools node scripts/backfill-permissions.js --out /work/plan-3.json
 
 In the browser:
 
-- [ ] **Admin:** sees every team and project, and Settings → Roles shows Admin as "Always has every permission".
+- [ ] **Admin:** sees every team and project, and Settings → Roles shows Admin as "Can do everything, everywhere". Audit log → Activity lists their own sign-in.
 - [ ] **Member:** sees their own teams' projects and no others, can create an issue and comment, and has no Members, Audit Log or Roles link.
 - [ ] **Project lead who isn't the creator:** can edit the project, but has no "Danger zone" in its settings.
 - [ ] **Project creator:** has the "Danger zone". Don't delete anything to test it.
@@ -183,6 +190,7 @@ In the browser:
 
 ## 8. Finish
 
+- [ ] Decide whether to sign everyone out. People who are already signed in stay so for up to 30 days, and are only asked to replace the starting password at their next sign-in. To make that happen now: `docker exec "$DB" sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "DELETE FROM \"Session\""'`
 - [ ] Commit the `docker-compose.yml` change, so the next deploy keeps the volume.
 - [ ] Tell Admins they can change roles again, now in Settings → Roles.
 - [ ] After a week without problems, delete `$WORK` and the `taskcraft:rollback` image. Keep one backup according to your own policy.
@@ -198,6 +206,7 @@ docker compose up -d
 Know before you do:
 
 - Each role gets its old access back. Changes made in the new role editor don't carry over.
+- The old version ignores account locks and forced password changes, and records nothing in the audit log.
 - Roles created in the new editor have no special permissions in the old version.
 - The old version has the security holes this branch fixes, so treat it as temporary.
 - Before moving forward again, repeat steps 2, 5 and 6. If the old version saved a role in the meantime, its new permissions are gone until the backfill adds them again, and custom changes have to be redone by hand.

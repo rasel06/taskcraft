@@ -26,6 +26,11 @@ model User {
   notifyTelegram     Boolean          @default(false)
   slackUserId        String?          @unique
   notifySlack        Boolean          @default(true)
+  // Wrong passwords in a row; reaching the limit sets lockedUntil (src/lib/login-guard.ts).
+  failedLogins       Int              @default(0)
+  lockedUntil        DateTime?
+  // Set when someone else chose the password: only choosing a new one is allowed until then.
+  mustChangePassword Boolean          @default(false)
   createdAt          DateTime         @default(now())
 
   role               WorkspaceRole?   @relation(fields: [roleId], references: [id], onDelete: SetNull)
@@ -75,6 +80,23 @@ model NotificationLog {
   createdAt   DateTime @default(now())
 
   recipient User? @relation(fields: [recipientId], references: [id], onDelete: SetNull)
+}
+
+// Who did what, and when. Names are copied and nothing is linked, so an entry
+// stays readable after the person or record is deleted. Only ever added to.
+model AuditEvent {
+  id         String   @id @default(cuid())
+  action     String
+  actorId    String?
+  actorName  String?
+  targetId   String?
+  targetName String?
+  // [{ field, from, to }]
+  changes    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([action, createdAt])
 }
 
 model WorkspaceRole {

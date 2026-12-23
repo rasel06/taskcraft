@@ -26,7 +26,11 @@ export function ChangePasswordForm() {
     setError(null);
     setPending(true);
     try {
-      await changeOwnPassword({ currentPassword, newPassword });
+      const result = await changeOwnPassword({ currentPassword, newPassword });
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
       toast.success("Password changed - please sign in again");
       router.push("/login");
     } catch (err) {

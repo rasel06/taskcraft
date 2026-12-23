@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { recordAudit } from "@/lib/audit";
 import { authorize } from "@/lib/auth";
 
 export interface CreateCycleInput {
@@ -65,7 +66,11 @@ export async function updateCycle(
 }
 
 export async function deleteCycle(cycleId: string) {
-  await authorize({ action: "cycle.delete", cycleId });
-  const cycle = await prisma.cycle.delete({ where: { id: cycleId } });
+  const actor = await authorize({ action: "cycle.delete", cycleId });
+  const cycle = await prisma.$transaction(async (tx) => {
+    const cycle = await tx.cycle.delete({ where: { id: cycleId } });
+    await recordAudit({ action: "cycle.deleted", actor, target: { id: cycle.id, name: cycle.name || `Cycle ${cycle.number}` } }, tx);
+    return cycle;
+  });
   revalidatePath(`/teams/${cycle.teamId}/cycles`);
 }

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { recordAudit } from "@/lib/audit";
 import { authorize } from "@/lib/auth";
 import { dispatchNotification, projectRecipients, appUrl } from "@/lib/notify";
 import { getProjectStatuses, getIssueStatusPresets, workflowRowsFromPresets } from "@/lib/data";
@@ -209,6 +210,17 @@ export async function updateProject(
         create: { projectId, userId: newLeadId, role: "ADMIN" },
         update: { role: "ADMIN" },
       });
+      const people = await tx.user.findMany({ where: { id: { in: [before.leadId, newLeadId] } }, select: { id: true, name: true } });
+      const nameOf = (id: string) => people.find((p) => p.id === id)?.name;
+      await recordAudit(
+        {
+          action: "project.lead_changed",
+          actor,
+          target: { id: projectId, name: input.name ?? before.name },
+          changes: [{ field: "lead", from: nameOf(before.leadId), to: nameOf(newLeadId) }],
+        },
+        tx,
+      );
     }
     return tx.project.update({
       where: { id: projectId },
@@ -325,7 +337,7 @@ export async function removeProjectMember(projectId: string, userId: string) {
  * before the delete and removed afterwards to avoid orphaning them.
  */
 export async function deleteProject(projectId: string) {
-  await authorize({ action: "project.delete", projectId });
+  const actor = await authorize({ action: "project.delete", projectId });
 
   const project = await prisma.project.findUnique({
     where: { id: projectId },
@@ -349,7 +361,15 @@ export async function deleteProject(projectId: string) {
     for (const c of issue.comments) for (const a of c.attachments) files.push(a.url);
   }
 
-  await prisma.project.delete({ where: { id: projectId } });
+  await prisma.$transaction([
+    prisma.project.delete({ where: { id: projectId } }),
+    recordAudit({
+      action: "project.deleted",
+      actor,
+      target: { id: projectId, name: project.name },
+      changes: [{ field: "issues", from: String(project.issues.length) }, { field: "files", from: String(files.length) }],
+    }),
+  ]);
 
   await Promise.all(files.map((f) => deleteUpload(f)));
 

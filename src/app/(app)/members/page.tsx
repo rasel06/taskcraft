@@ -35,6 +35,7 @@ export default async function MembersPage() {
         fileNumber: true,
         mobile: true,
         avatarUrl: true,
+        lockedUntil: true,
         role: { select: { id: true, name: true, permissions: true } },
         teamMemberships: { include: { team: { select: { identifier: true } } } },
       },
@@ -46,10 +47,12 @@ export default async function MembersPage() {
   const held = parseGrants(currentUser?.role?.permissions);
   const withinOwn = (role: { permissions: string } | null) => coversGrants(held, parseGrants(role?.permissions));
   const roles = workspaceRoles.map((r) => ({ id: r.id, name: r.name, assignable: withinOwn(r) }));
-  const members = users.map(({ role, ...user }) => {
+  const now = new Date();
+  const members = users.map(({ role, lockedUntil, ...user }) => {
     const manageable = withinOwn(role);
     return {
       ...user,
+      locked: !!lockedUntil && lockedUntil > now,
       role: role && { id: role.id, name: role.name },
       canUpdate: manageable && hasGrant(currentUser, "member.update"),
       canResetPassword: manageable && hasGrant(currentUser, "member.reset_password"),

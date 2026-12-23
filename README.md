@@ -20,13 +20,13 @@ Visit http://localhost:3000 — you'll be redirected to `/login`.
 
 Real auth: passwords are hashed with bcrypt, sessions are DB-backed (`Session` table) and identified by an httpOnly cookie. `src/proxy.ts` (Next's middleware/proxy convention) does a fast cookie-presence redirect to `/login`; `src/app/(app)/layout.tsx` does the authoritative check (validates the session against the DB, redirects if missing/expired).
 
-Members are admin-managed, not self-signup: a workspace admin creates accounts (with an initial password) from **Settings → Members**. Any signed-in member can change their own password from **Settings → Security** — doing so signs them out everywhere and they need to log back in. An admin can also reset another member's password or delete their account from the Members page (`src/actions/members.ts`); deleting a member is blocked if they still lead a project (reassign the lead first).
+Members are admin-managed, not self-signup: a workspace admin creates accounts (with an initial password) from **Settings → Members**. Any signed-in member can change their own password from **Settings → Security** — doing so signs them out everywhere and they need to log back in. Wrong passwords, temporary passwords and the audit log are described in `developer-prompt.md` under "Login safety and audit log". An admin can also reset another member's password or delete their account from the Members page (`src/actions/members.ts`); deleting a member is blocked if they still lead a project (reassign the lead first).
 
 ## Demo data & access control
 
 Seeding creates:
 
-- Users: **Alice** (workspace admin), Bob, Carol, Dave — all with password `password123`
+- Users: **Alice** (workspace admin), Bob, Carol, Dave — all with password `password123`, which each has to change at first sign-in
 - Teams: **Frontend** (`FRO`, public), **Platform** (`PLT`, private — only Alice & Dave are members)
 - Projects and issues under each team
 

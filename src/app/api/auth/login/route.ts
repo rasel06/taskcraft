@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { createSession, verifyPassword } from "@/lib/auth";
+import { recordAudit } from "@/lib/audit";
+import { createSession } from "@/lib/auth";
+import { checkPassword } from "@/lib/login-guard";
+import { isCommonPassword } from "@/lib/passwords";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
 import { LOGIN_ERRORS, type LoginErrorCode } from "@/lib/login-errors";
 
@@ -54,13 +57,19 @@ export async function POST(request: Request) {
       },
     });
 
-    // Same response for an unknown email and a wrong password, so the form
-    // doesn't reveal which accounts exist.
-    if (!user || !(await verifyPassword(password, user.passwordHash))) {
+    // Same response for an unknown email, a wrong password and a locked
+    // account, so the form doesn't reveal which accounts exist.
+    if ((await checkPassword(user, password)) !== "ok" || !user) {
       return fail(request, "invalid_credentials", 401);
     }
 
+    // Covers accounts still on the password they were seeded with.
+    if (isCommonPassword(password) && !user.mustChangePassword) {
+      await prisma.user.update({ where: { id: user.id }, data: { mustChangePassword: true } });
+    }
+
     const session = await createSession(user.id);
+    await recordAudit({ action: "login.succeeded", actor: user });
 
     const response = wantsJson(request)
       ? NextResponse.json({ redirectTo: HOME_PATH })

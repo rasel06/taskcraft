@@ -64,12 +64,12 @@ export function ResetPasswordDialog({ userId, name }: { userId: string; name: st
           <DialogHeader>
             <DialogTitle>Reset password</DialogTitle>
             <DialogDescription>
-              Sets a new password for {name} and signs them out of every device.
+              Sets a temporary password for {name} and signs them out of every device. They choose their own when they next sign in.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4 px-5 py-4">
             <FormError message={error} />
-            <Field label="New password" htmlFor="reset-password" required error={lengthError} hint="At least 8 characters.">
+            <Field label="Temporary password" htmlFor="reset-password" required error={lengthError} hint="At least 8 characters.">
               <Input
                 id="reset-password"
                 type="password"
