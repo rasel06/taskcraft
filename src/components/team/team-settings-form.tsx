@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { updateTeam } from "@/actions/teams";
+import { callAction } from "@/lib/action-result";
 import { TIMEZONES, TEAM_ICONS, TEAM_COLORS } from "@/lib/constants";
 import { TEAM_ICON_MAP } from "@/components/shared/team-icon";
 import { cn } from "@/lib/utils";
@@ -45,7 +46,7 @@ export function TeamSettingsForm({
   async function save() {
     setPending(true);
     try {
-      await updateTeam(team.id, { name, timezone, isPrivate, leadId: leadId || undefined, icon, color });
+      await callAction(updateTeam(team.id, { name, timezone, isPrivate, leadId: leadId || undefined, icon, color }));
       toast.success("Team settings saved");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to save");

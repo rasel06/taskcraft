@@ -6,6 +6,7 @@ import { recordAudit } from "@/lib/audit";
 import { authorize } from "@/lib/auth";
 import { isHexColor, isProjectStatusCategory, type StatusKind } from "@/lib/project-status";
 import type { Prisma } from "@prisma/client";
+import { UserError, reportErrors } from "@/lib/action-result";
 
 // Project and issue statuses are two tables with the same shape; these actions
 // serve both. Project statuses are workspace-wide; issue statuses belong to one
@@ -22,7 +23,7 @@ interface StatusInput {
 const LABEL = { project: "project", issue: "issue" } as const;
 
 function assertKind(kind: string): asserts kind is StatusKind {
-  if (kind !== "project" && kind !== "issue") throw new Error("Unknown status type");
+  if (kind !== "project" && kind !== "issue") throw new UserError("Unknown status type");
 }
 
 type Tx = Prisma.TransactionClient | typeof prisma;
@@ -67,7 +68,7 @@ async function authorizeStatus(
     const actor = await authorize({ action: `project_status.${action}` });
     return { kind, projectId: null, actor };
   }
-  if (!projectId) throw new Error("Project is required");
+  if (!projectId) throw new UserError("Project is required");
   const actor = await authorize({ action: `issue_status.${action}` });
   await authorize({ action: "project.read", projectId });
   return { kind, projectId, actor };
@@ -76,16 +77,16 @@ async function authorizeStatus(
 // Fetch a status and make sure it belongs to the scope being edited.
 async function findInScope(scope: Scope, id: string) {
   const row = await statusTable(scope.kind).findFirst({ where: { id, ...scopeWhere(scope) } });
-  if (!row) throw new Error("Status not found");
+  if (!row) throw new UserError("Status not found");
   return row;
 }
 
 function validate(input: StatusInput) {
   const name = input.name.trim();
-  if (!name) throw new Error("Status name is required");
-  if (name.length > 40) throw new Error("Status name must be 40 characters or fewer");
-  if (!isHexColor(input.color)) throw new Error("Pick a valid color");
-  if (!isProjectStatusCategory(input.category)) throw new Error("Pick a valid category");
+  if (!name) throw new UserError("Status name is required");
+  if (name.length > 40) throw new UserError("Status name must be 40 characters or fewer");
+  if (!isHexColor(input.color)) throw new UserError("Pick a valid color");
+  if (!isProjectStatusCategory(input.category)) throw new UserError("Pick a valid category");
   return { name, color: input.color.toLowerCase(), category: input.category };
 }
 
@@ -93,7 +94,7 @@ async function assertNameFree(scope: Scope, name: string, exceptId?: string) {
   // Case-insensitive uniqueness, done in JS so it behaves the same on SQLite and Postgres.
   const all = await statusTable(scope.kind).findMany({ where: scopeWhere(scope), select: { id: true, name: true } });
   if (all.some((s) => s.id !== exceptId && s.name.toLowerCase() === name.toLowerCase())) {
-    throw new Error(`A ${LABEL[scope.kind]} status named "${name}" already exists${scope.projectId ? " in this project" : ""}`);
+    throw new UserError(`A ${LABEL[scope.kind]} status named "${name}" already exists${scope.projectId ? " in this project" : ""}`);
   }
 }
 
@@ -102,10 +103,10 @@ function revalidate(scope: Scope) {
   revalidatePath("/", "layout");
 }
 
-export async function createStatus(kindArg: StatusKind, input: StatusInput, projectId?: string | null) {
+export const createStatus = reportErrors(async function (kindArg: StatusKind, input: StatusInput, projectId?: string | null) {
   // Issue statuses come from the preset library (issue-status-presets.ts);
   // names, colors and categories are edited there, not per project.
-  if (kindArg === "issue") throw new Error("Issue statuses are managed from the status presets");
+  if (kindArg === "issue") throw new UserError("Issue statuses are managed from the status presets");
   const scope = await authorizeStatus("create", kindArg, projectId);
   const data = validate(input);
   await assertNameFree(scope, data.name);
@@ -120,12 +121,12 @@ export async function createStatus(kindArg: StatusKind, input: StatusInput, proj
   const status = await statusTable(scope.kind).create({ data: createData as Prisma.IssueStatusUncheckedCreateInput });
   revalidate(scope);
   return status;
-}
+});
 
-export async function updateStatus(kindArg: StatusKind, id: string, input: StatusInput, projectId?: string | null) {
+export const updateStatus = reportErrors(async function (kindArg: StatusKind, id: string, input: StatusInput, projectId?: string | null) {
   // Issue statuses come from the preset library (issue-status-presets.ts);
   // names, colors and categories are edited there, not per project.
-  if (kindArg === "issue") throw new Error("Issue statuses are managed from the status presets");
+  if (kindArg === "issue") throw new UserError("Issue statuses are managed from the status presets");
   const scope = await authorizeStatus("update", kindArg, projectId);
   const data = validate(input);
   const before = await findInScope(scope, id);
@@ -138,9 +139,9 @@ export async function updateStatus(kindArg: StatusKind, id: string, input: Statu
   });
   revalidate(scope);
   return status;
-}
+});
 
-export async function setDefaultStatus(kindArg: StatusKind, id: string, projectId?: string | null) {
+export const setDefaultStatus = reportErrors(async function (kindArg: StatusKind, id: string, projectId?: string | null) {
   const scope = await authorizeStatus("update", kindArg, projectId);
   await findInScope(scope, id);
 
@@ -149,14 +150,14 @@ export async function setDefaultStatus(kindArg: StatusKind, id: string, projectI
     await statusTable(scope.kind, tx).update({ where: { id }, data: { isDefault: true } });
   });
   revalidate(scope);
-}
+});
 
-export async function reorderStatuses(kindArg: StatusKind, orderedIds: string[], projectId?: string | null) {
+export const reorderStatuses = reportErrors(async function (kindArg: StatusKind, orderedIds: string[], projectId?: string | null) {
   const scope = await authorizeStatus("update", kindArg, projectId);
   const existing = await statusTable(scope.kind).findMany({ where: scopeWhere(scope), select: { id: true } });
   const known = new Set(existing.map((s) => s.id));
   if (orderedIds.length !== known.size || !orderedIds.every((id) => known.has(id))) {
-    throw new Error("Status list is out of date, refresh and try again");
+    throw new UserError("Status list is out of date, refresh and try again");
   }
 
   await prisma.$transaction(async (tx) => {
@@ -165,11 +166,11 @@ export async function reorderStatuses(kindArg: StatusKind, orderedIds: string[],
     }
   });
   revalidate(scope);
-}
+});
 
 // Rows on the deleted status are moved to `replacementId` so none are left
 // pointing at a status that no longer exists.
-export async function deleteStatus(
+export const deleteStatus = reportErrors(async function (
   kindArg: StatusKind,
   id: string,
   replacementId?: string | null,
@@ -177,17 +178,17 @@ export async function deleteStatus(
 ) {
   const scope = await authorizeStatus("delete", kindArg, projectId);
   const target = await findInScope(scope, id);
-  if (target.isDefault) throw new Error("Make another status the default before deleting this one");
+  if (target.isDefault) throw new UserError("Make another status the default before deleting this one");
 
   const total = await statusTable(scope.kind).count({ where: scopeWhere(scope) });
-  if (total <= 1) throw new Error("At least one status is required");
+  if (total <= 1) throw new UserError("At least one status is required");
 
   const inUse = await countOwners(scope, target.name);
   let replacementName: string | null = null;
   if (inUse > 0) {
-    if (!replacementId || replacementId === id) throw new Error(`Choose a status to move existing ${LABEL[scope.kind]}s to`);
+    if (!replacementId || replacementId === id) throw new UserError(`Choose a status to move existing ${LABEL[scope.kind]}s to`);
     const replacement = await findInScope(scope, replacementId).catch(() => null);
-    if (!replacement) throw new Error("Replacement status not found");
+    if (!replacement) throw new UserError("Replacement status not found");
     replacementName = replacement.name;
   }
 
@@ -206,4 +207,4 @@ export async function deleteStatus(
   });
   revalidate(scope);
   return { moved: inUse, to: replacementName };
-}
+});

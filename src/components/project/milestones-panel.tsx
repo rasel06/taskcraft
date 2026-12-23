@@ -6,6 +6,7 @@ import { Plus, Pencil, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { addMilestone, updateMilestone, deleteMilestone } from "@/actions/milestones";
+import { callAction } from "@/lib/action-result";
 import { cn } from "@/lib/utils";
 
 interface Milestone {
@@ -58,9 +59,9 @@ export function MilestonesPanel({
     setPending(true);
     try {
       if (editingId) {
-        await updateMilestone(editingId, { name, description });
+        await callAction(updateMilestone(editingId, { name, description }));
       } else {
-        await addMilestone(projectId, { name, description });
+        await callAction(addMilestone(projectId, { name, description }));
       }
       resetForm();
     } catch (err) {
@@ -72,7 +73,7 @@ export function MilestonesPanel({
 
   async function remove(id: string) {
     try {
-      await deleteMilestone(id);
+      await callAction(deleteMilestone(id));
       if (editingId === id) resetForm();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to delete milestone");

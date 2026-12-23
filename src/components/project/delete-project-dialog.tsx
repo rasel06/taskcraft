@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { deleteProject } from "@/actions/projects";
+import { callAction } from "@/lib/action-result";
 
 // Irreversible: deleting a project cascades its issues, milestones, members
 // and workflow. The user must type the project name to confirm.
@@ -43,7 +44,7 @@ export function DeleteProjectDialog({
     if (!confirmed || pending) return;
     setPending(true);
     try {
-      const result = await deleteProject(projectId);
+      const result = await callAction(deleteProject(projectId));
       toast.success(`Project "${result.name}" deleted`);
       // Leave the (now gone) settings page.
       router.push("/projects");

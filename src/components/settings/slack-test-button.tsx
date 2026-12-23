@@ -4,6 +4,7 @@ import * as React from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { sendSlackTestMessage } from "@/actions/notifications";
+import { callAction } from "@/lib/action-result";
 
 export function SlackTestButton() {
   const [pending, setPending] = React.useState(false);
@@ -11,7 +12,7 @@ export function SlackTestButton() {
   async function send() {
     setPending(true);
     try {
-      await sendSlackTestMessage();
+      await callAction(sendSlackTestMessage());
       toast.success("Test message sent to Slack");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to send");

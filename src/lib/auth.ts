@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
 import { hasGrant, isAllowed, type AccessRequest } from "@/lib/policy";
+import { UserError } from "@/lib/action-result";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
@@ -109,7 +110,7 @@ export async function authorize(request: AccessRequest) {
   const user = await getCurrentUser();
 
   if (!user || !(await isAllowed(user, request))) {
-    throw new Error("You don't have permission to do this");
+    throw new UserError("You don't have permission to do this");
   }
 
   return user;

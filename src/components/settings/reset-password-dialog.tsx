@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, FormError } from "@/components/ui/form";
 import { resetMemberPassword } from "@/actions/members";
+import { callAction } from "@/lib/action-result";
 
 export function ResetPasswordDialog({ userId, name }: { userId: string; name: string }) {
   const [open, setOpen] = React.useState(false);
@@ -32,7 +33,7 @@ export function ResetPasswordDialog({ userId, name }: { userId: string; name: st
     setError(null);
     setPending(true);
     try {
-      await resetMemberPassword(userId, password);
+      await callAction(resetMemberPassword(userId, password));
       toast.success(`Password reset for ${name}`);
       setOpen(false);
       setPassword("");

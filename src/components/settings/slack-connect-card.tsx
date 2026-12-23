@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { setSlackUserId, setSlackNotifications } from "@/actions/notifications";
+import { callAction } from "@/lib/action-result";
 
 export function SlackConnectCard({
   configured,
@@ -24,7 +25,7 @@ export function SlackConnectCard({
   async function save() {
     setPending(true);
     try {
-      await setSlackUserId(value);
+      await callAction(setSlackUserId(value));
       toast.success("Slack account linked");
       setValue("");
     } catch (err) {
@@ -37,7 +38,7 @@ export function SlackConnectCard({
   async function disconnect() {
     setPending(true);
     try {
-      await setSlackUserId(null);
+      await callAction(setSlackUserId(null));
       toast.success("Slack account unlinked");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to unlink");
@@ -49,7 +50,7 @@ export function SlackConnectCard({
   async function toggle(next: boolean) {
     setEnabled(next);
     try {
-      await setSlackNotifications(next);
+      await callAction(setSlackNotifications(next));
     } catch (err) {
       setEnabled(!next);
       toast.error(err instanceof Error ? err.message : "Failed to update");

@@ -13,6 +13,7 @@ import { dispatchNotification, singleRecipient, appUrl } from "@/lib/notify";
 import { commentReplyMessage } from "@/lib/notify/templates";
 import { deleteUpload } from "@/lib/private-uploads";
 import { assertUnclaimedUploads } from "@/lib/attachment-claims";
+import { UserError, reportErrors } from "@/lib/action-result";
 
 const commentUserSelect = {
   select: { id: true, name: true, avatarUrl: true },
@@ -47,18 +48,18 @@ async function requireCommentAccess(issueId: string) {
   return { user, projectId: issue.projectId };
 }
 
-export async function uploadCommentAttachment(
+export const uploadCommentAttachment = reportErrors(async function (
   issueId: string,
   formData: FormData,
 ): Promise<CommentAttachmentInput> {
   await requireCommentAccess(issueId);
 
   const file = formData.get("file");
-  if (!(file instanceof File)) throw new Error("No file provided");
-  if (file.size === 0) throw new Error("File is empty");
+  if (!(file instanceof File)) throw new UserError("No file provided");
+  if (file.size === 0) throw new UserError("File is empty");
   if (file.size > MAX_ATTACHMENT_SIZE)
-    throw new Error("File is too large (max 10MB)");
-  if (!isAllowedAttachment(file.name)) throw new Error("Unsupported file type");
+    throw new UserError("File is too large (max 10MB)");
+  if (!isAllowedAttachment(file.name)) throw new UserError("Unsupported file type");
 
   const bytes = Buffer.from(await file.arrayBuffer());
   const ext = path.extname(file.name).toLowerCase();
@@ -74,9 +75,9 @@ export async function uploadCommentAttachment(
     fileSize: file.size,
     url: `comments/${storedName}`,
   };
-}
+});
 
-export async function addComment(
+export const addComment = reportErrors(async function (
   issueId: string,
   body: string,
   parentId?: string | null,
@@ -84,7 +85,7 @@ export async function addComment(
 ) {
   const text = body.trim();
   if (!text && !(attachments && attachments.length > 0))
-    throw new Error("Comment can't be empty");
+    throw new UserError("Comment can't be empty");
   const { user, projectId } = await requireCommentAccess(issueId);
   await assertUnclaimedUploads("comments", (attachments ?? []).map((a) => a.url));
 
@@ -102,7 +103,7 @@ export async function addComment(
       },
     });
     if (!parentComment || parentComment.issueId !== issueId)
-      throw new Error("Comment not found");
+      throw new UserError("Comment not found");
     // Flatten reply chains to a single level: always attach under the top-level comment.
     resolvedParentId = parentComment.parentId ?? parentComment.id;
     parent = parentComment.parentId
@@ -176,18 +177,18 @@ export async function addComment(
   }
 
   return comment;
-}
+});
 
-export async function updateComment(commentId: string, body: string) {
+export const updateComment = reportErrors(async function (commentId: string, body: string) {
   const text = body.trim();
-  if (!text) throw new Error("Comment can't be empty");
+  if (!text) throw new UserError("Comment can't be empty");
 
   const user = await authorize({ action: "comment.update", commentId });
 
   const existing = await prisma.issueComment.findUnique({
     where: { id: commentId },
   });
-  if (!existing) throw new Error("Comment not found");
+  if (!existing) throw new UserError("Comment not found");
   if (existing.body === text) return existing;
 
   const comment = await prisma.$transaction(async (tx) => {
@@ -210,9 +211,9 @@ export async function updateComment(commentId: string, body: string) {
 
   revalidatePath("/", "layout");
   return comment;
-}
+});
 
-export async function deleteComment(commentId: string) {
+export const deleteComment = reportErrors(async function (commentId: string) {
   const user = await authorize({ action: "comment.delete", commentId });
 
   const existing = await prisma.issueComment.findUnique({
@@ -229,7 +230,7 @@ export async function deleteComment(commentId: string) {
     },
   });
 
-  if (!existing) throw new Error("Comment not found");
+  if (!existing) throw new UserError("Comment not found");
 
   const files = [...existing.attachments, ...existing.replies.flatMap((reply) => reply.attachments)];
 
@@ -262,7 +263,7 @@ export async function deleteComment(commentId: string) {
   await Promise.all(files.map((file) => deleteUpload(file.url)));
 
   revalidatePath("/", "layout");
-}
+});
 
 export async function markIssueViewed(issueId: string) {
   const user = await getCurrentUser();

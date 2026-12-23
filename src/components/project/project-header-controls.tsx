@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { PriorityIcon } from "@/components/shared/priority-icon";
 import { updateProject } from "@/actions/projects";
+import { callAction } from "@/lib/action-result";
 import { PRIORITIES } from "@/lib/constants";
 import { ProjectStatusIcon } from "@/components/shared/project-status-icon";
 import type { ProjectStatusDef } from "@/lib/project-status";
@@ -31,7 +32,7 @@ export function ProjectHeaderControls({
         disabled={!canEdit}
         onValueChange={async (v) => {
           try {
-            await updateProject(projectId, { status: v });
+            await callAction(updateProject(projectId, { status: v }));
             router.refresh();
           } catch (err) {
             toast.error(err instanceof Error ? err.message : "Failed to update status");
@@ -62,7 +63,7 @@ export function ProjectHeaderControls({
         disabled={!canEdit}
         onValueChange={async (v) => {
           try {
-            await updateProject(projectId, { priority: v });
+            await callAction(updateProject(projectId, { priority: v }));
             router.refresh();
           } catch (err) {
             toast.error(err instanceof Error ? err.message : "Failed to update priority");

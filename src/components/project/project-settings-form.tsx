@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Field, FormError } from "@/components/ui/form";
 import { updateProject } from "@/actions/projects";
+import { callAction } from "@/lib/action-result";
 import type { UserLite } from "@/lib/types";
 
 export function ProjectSettingsForm({
@@ -33,7 +34,7 @@ export function ProjectSettingsForm({
     setError(null);
     setPending(true);
     try {
-      await updateProject(project.id, { name, description: description || null, leadId });
+      await callAction(updateProject(project.id, { name, description: description || null, leadId }));
       toast.success("Project settings saved");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save");

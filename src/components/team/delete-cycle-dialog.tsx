@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { deleteCycle } from "@/actions/cycles";
+import { callAction } from "@/lib/action-result";
 
 export function DeleteCycleDialog({
   cycleId,
@@ -32,7 +33,7 @@ export function DeleteCycleDialog({
   async function handleDelete() {
     setPending(true);
     try {
-      await deleteCycle(cycleId);
+      await callAction(deleteCycle(cycleId));
       toast.success(`${label} deleted`);
       setOpen(false);
       if (redirectTo) router.push(redirectTo);

@@ -7,8 +7,9 @@ import { authorize } from "@/lib/auth";
 import { dispatchNotification, teamRecipients, appUrl } from "@/lib/notify";
 import { pickFields } from "@/lib/utils";
 import { teamMemberAddedMessage, teamMemberRemovedMessage, teamLeadChangedMessage } from "@/lib/notify/templates";
+import { UserError, reportErrors } from "@/lib/action-result";
 
-export async function createTeam(input: {
+export const createTeam = reportErrors(async function (input: {
   name: string;
   identifier: string;
   timezone: string;
@@ -26,16 +27,16 @@ export async function createTeam(input: {
   const identifier = input.identifier.trim().toUpperCase();
   const leadId = input.leadId || user.id;
 
-  if (!name) throw new Error("Team name is required");
+  if (!name) throw new UserError("Team name is required");
   if (!/^[A-Z0-9]{2,4}$/.test(identifier)) {
-    throw new Error("Identifier must be 2-4 uppercase letters/numbers");
+    throw new UserError("Identifier must be 2-4 uppercase letters/numbers");
   }
 
   const existing = await prisma.team.findUnique({ where: { identifier } });
-  if (existing) throw new Error(`Identifier "${identifier}" is already in use`);
+  if (existing) throw new UserError(`Identifier "${identifier}" is already in use`);
 
   const lead = await prisma.user.findUnique({ where: { id: leadId } });
-  if (!lead) throw new Error("Team lead not found");
+  if (!lead) throw new UserError("Team lead not found");
 
   const memberIds = new Set([user.id, leadId]);
   const team = await prisma.$transaction(async (tx) => {
@@ -73,11 +74,11 @@ export async function createTeam(input: {
 
   revalidatePath("/", "layout");
   return team;
-}
+});
 
 const TEAM_EDITABLE_FIELDS = ["name", "timezone", "isPrivate", "icon", "color", "leadId"] as const;
 
-export async function updateTeam(
+export const updateTeam = reportErrors(async function (
   teamId: string,
   input: { name?: string; timezone?: string; isPrivate?: boolean; icon?: string; color?: string; leadId?: string },
 ) {
@@ -87,7 +88,7 @@ export async function updateTeam(
     where: { id: teamId },
     select: { name: true, isPrivate: true, leadId: true, lead: { select: { name: true } } },
   });
-  if (!before) throw new Error("Team not found");
+  if (!before) throw new UserError("Team not found");
 
   const newLead =
     input.leadId && input.leadId !== before.leadId
@@ -131,9 +132,9 @@ export async function updateTeam(
   }
 
   return team;
-}
+});
 
-export async function addTeamMember(teamId: string, userId: string) {
+export const addTeamMember = reportErrors(async function (teamId: string, userId: string) {
   const actor = await authorize({ action: "team.manage_members", teamId });
   const [team, addedUser, already] = await Promise.all([
     prisma.team.findUnique({ where: { id: teamId }, select: { name: true } }),
@@ -169,16 +170,16 @@ export async function addTeamMember(teamId: string, userId: string) {
   }
 
   return member;
-}
+});
 
-export async function removeTeamMember(teamId: string, userId: string) {
+export const removeTeamMember = reportErrors(async function (teamId: string, userId: string) {
   const actor = await authorize({ action: "team.manage_members", teamId });
-  if (actor?.id === userId) throw new Error("You can't remove yourself from a team.");
+  if (actor?.id === userId) throw new UserError("You can't remove yourself from a team.");
   const team = await prisma.team.findUnique({ where: { id: teamId }, select: { leadId: true, name: true } });
-  if (team?.leadId === userId) throw new Error("Can't remove the team lead. Assign a new lead first.");
+  if (team?.leadId === userId) throw new UserError("Can't remove the team lead. Assign a new lead first.");
   const leads = await prisma.project.findMany({ where: { teamId, leadId: userId }, select: { name: true } });
   if (leads.length > 0) {
-    throw new Error(`They lead ${leads.map((p) => p.name).join(", ")}. Assign a new project lead first.`);
+    throw new UserError(`They lead ${leads.map((p) => p.name).join(", ")}. Assign a new project lead first.`);
   }
 
   const recipients = await teamRecipients(teamId);
@@ -209,4 +210,4 @@ export async function removeTeamMember(teamId: string, userId: string) {
       { event: "team_member_removed" },
     );
   }
-}
+});

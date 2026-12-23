@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
 import { authorize } from "@/lib/auth";
@@ -18,10 +17,11 @@ import {
   memberAddedMessage,
   memberRemovedMessage,
 } from "@/lib/notify/templates";
+import { UserError, reportErrors } from "@/lib/action-result";
 
 async function assertValidProjectStatus(status: string) {
   const statuses = await getProjectStatuses();
-  if (!statuses.some((s) => s.name === status)) throw new Error(`"${status}" is not a valid project status`);
+  if (!statuses.some((s) => s.name === status)) throw new UserError(`"${status}" is not a valid project status`);
 }
 
 // New projects start on the workspace default status; drafts start on the first
@@ -41,7 +41,7 @@ async function assertInTeam(teamId: string, userIds: string[]) {
     select: { name: true },
   });
   if (outside.length > 0) {
-    throw new Error(`Add ${outside.map((u) => u.name).join(", ")} to the project's team first`);
+    throw new UserError(`Add ${outside.map((u) => u.name).join(", ")} to the project's team first`);
   }
 }
 
@@ -62,11 +62,11 @@ export interface CreateProjectInput {
   defaultIssueStatusPresetId?: string | null;
 }
 
-export async function createProject(input: CreateProjectInput) {
+export const createProject = reportErrors(async function (input: CreateProjectInput) {
   const name = input.name.trim();
-  if (!name) throw new Error("Project name is required");
-  if (!input.teamId) throw new Error("Team is required");
-  if (!input.leadId) throw new Error("Project lead is required");
+  if (!name) throw new UserError("Project name is required");
+  if (!input.teamId) throw new UserError("Team is required");
+  if (!input.leadId) throw new UserError("Project lead is required");
   const actor = await authorize({ action: "project.create", teamId: input.teamId });
 
   await assertInTeam(input.teamId, [input.leadId, ...input.memberIds]);
@@ -75,7 +75,7 @@ export async function createProject(input: CreateProjectInput) {
     where: { teamId: input.teamId, name: { equals: name } },
     select: { id: true },
   });
-  if (existing) throw new Error(`A project named "${name}" already exists in this team`);
+  if (existing) throw new UserError(`A project named "${name}" already exists in this team`);
 
   const status = await initialProjectStatus(input.isDraft);
 
@@ -84,7 +84,7 @@ export async function createProject(input: CreateProjectInput) {
   const chosen = input.issueStatusPresetIds
     ? Array.from(new Set(input.issueStatusPresetIds)).map((id) => byId.get(id)).filter((p) => !!p)
     : presets.filter((p) => p.preselected);
-  if (chosen.length === 0) throw new Error("Choose at least one issue status for the project");
+  if (chosen.length === 0) throw new UserError("Choose at least one issue status for the project");
   // Nested create under the project supplies projectId itself.
   const workflow = workflowRowsFromPresets("", chosen, input.defaultIssueStatusPresetId).map((row) => ({
     presetId: row.presetId,
@@ -133,14 +133,10 @@ export async function createProject(input: CreateProjectInput) {
     );
   }
 
-  if (!input.isDraft) {
-    redirect(`/projects/${project.id}`);
-  }
-
   return project;
-}
+});
 
-export async function updateProjectStatus(projectId: string, status: string) {
+export const updateProjectStatus = reportErrors(async function (projectId: string, status: string) {
   const actor = await authorize({ action: "project.update", projectId });
   await assertValidProjectStatus(status);
   const before = await prisma.project.findUnique({ where: { id: projectId }, select: { status: true, name: true } });
@@ -165,11 +161,11 @@ export async function updateProjectStatus(projectId: string, status: string) {
   }
 
   return project;
-}
+});
 
 const PROJECT_TRACKED_FIELDS = ["name", "description", "status", "priority", "leadId", "startDate", "targetDate"] as const;
 
-export async function updateProject(
+export const updateProject = reportErrors(async function (
   projectId: string,
   input: Partial<{
     name: string;
@@ -184,18 +180,18 @@ export async function updateProject(
   const actor = await authorize({ action: "project.update", projectId });
   input = pickFields(input, PROJECT_TRACKED_FIELDS);
   const before = await prisma.project.findUnique({ where: { id: projectId } });
-  if (!before) throw new Error("Project not found");
+  if (!before) throw new UserError("Project not found");
   if (input.status !== undefined && input.status !== before.status) await assertValidProjectStatus(input.status);
 
   if (input.name !== undefined) {
     const name = input.name.trim();
-    if (!name) throw new Error("Project name is required");
+    if (!name) throw new UserError("Project name is required");
     input = { ...input, name };
     const existing = await prisma.project.findFirst({
       where: { teamId: before.teamId, name: { equals: name }, NOT: { id: projectId } },
       select: { id: true },
     });
-    if (existing) throw new Error(`A project named "${name}" already exists in this team`);
+    if (existing) throw new UserError(`A project named "${name}" already exists in this team`);
   }
 
   const newLeadId = input.leadId && input.leadId !== before.leadId ? input.leadId : null;
@@ -263,15 +259,15 @@ export async function updateProject(
   }
 
   return project;
-}
+});
 
-export async function addProjectMember(projectId: string, userId: string) {
+export const addProjectMember = reportErrors(async function (projectId: string, userId: string) {
   const actor = await authorize({ action: "project.update", projectId });
   const [project, addedUser] = await Promise.all([
     prisma.project.findUnique({ where: { id: projectId }, select: { name: true, teamId: true } }),
     prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
   ]);
-  if (!project) throw new Error("Project not found");
+  if (!project) throw new UserError("Project not found");
   await assertInTeam(project.teamId, [userId]);
   const member = await prisma.projectMember.upsert({
     where: { projectId_userId: { projectId, userId } },
@@ -297,13 +293,13 @@ export async function addProjectMember(projectId: string, userId: string) {
   }
 
   return member;
-}
+});
 
-export async function removeProjectMember(projectId: string, userId: string) {
+export const removeProjectMember = reportErrors(async function (projectId: string, userId: string) {
   const actor = await authorize({ action: "project.update", projectId });
-  if (actor?.id === userId) throw new Error("You can't remove yourself from a project.");
+  if (actor?.id === userId) throw new UserError("You can't remove yourself from a project.");
   const project = await prisma.project.findUnique({ where: { id: projectId }, select: { leadId: true, name: true } });
-  if (project?.leadId === userId) throw new Error("Can't remove the project lead. Assign a new lead first.");
+  if (project?.leadId === userId) throw new UserError("Can't remove the project lead. Assign a new lead first.");
 
   const recipients = await projectRecipients(projectId);
   const removedUser = recipients.find((u) => u.id === userId);
@@ -323,7 +319,7 @@ export async function removeProjectMember(projectId: string, userId: string) {
       { event: "project_member_removed", projectId },
     );
   }
-}
+});
 
 /**
  * Permanently delete a project and everything under it.
@@ -336,7 +332,7 @@ export async function removeProjectMember(projectId: string, userId: string) {
  * can't reach are the uploaded files on disk, so their paths are collected
  * before the delete and removed afterwards to avoid orphaning them.
  */
-export async function deleteProject(projectId: string) {
+export const deleteProject = reportErrors(async function (projectId: string) {
   const actor = await authorize({ action: "project.delete", projectId });
 
   const project = await prisma.project.findUnique({
@@ -351,7 +347,7 @@ export async function deleteProject(projectId: string) {
       },
     },
   });
-  if (!project) throw new Error("Project not found");
+  if (!project) throw new UserError("Project not found");
 
   // Gather every on-disk file (issue attachments + comment attachments)
   // before the rows that reference them are cascaded away.
@@ -375,4 +371,4 @@ export async function deleteProject(projectId: string) {
 
   revalidatePath("/", "layout");
   return { name: project.name, issueCount: project.issues.length, fileCount: files.length };
-}
+});

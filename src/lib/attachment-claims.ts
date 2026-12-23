@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { isAllowedAttachment } from "@/lib/attachments";
+import { UserError } from "@/lib/action-result";
 
 const STORED_NAME_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.[a-z0-9]+$/;
 
@@ -19,11 +20,11 @@ export async function assertUnclaimedUploads(kind: "issues" | "comments", urls: 
       STORED_NAME_RE.test(url.slice(prefix.length)) &&
       isAllowedAttachment(url),
   );
-  if (!valid || new Set(urls).size !== urls.length) throw new Error("Invalid attachment");
+  if (!valid || new Set(urls).size !== urls.length) throw new UserError("Invalid attachment");
 
   const used =
     kind === "comments"
       ? await prisma.issueCommentAttachment.count({ where: { url: { in: urls } } })
       : await prisma.issue.count({ where: { OR: urls.map((url) => ({ attachments: { contains: url } })) } });
-  if (used > 0) throw new Error("This attachment is already in use");
+  if (used > 0) throw new UserError("This attachment is already in use");
 }

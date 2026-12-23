@@ -20,6 +20,7 @@ import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { Field, FormError, RequiredMark } from "@/components/ui/form";
 import { createCycle, updateCycle } from "@/actions/cycles";
+import { callAction } from "@/lib/action-result";
 import type { CycleOverview } from "@/lib/types";
 
 function DateField({
@@ -101,19 +102,19 @@ export function CycleFormDialog({
     setPending(true);
     try {
       if (isEdit) {
-        await updateCycle(cycle.id, {
+        await callAction(updateCycle(cycle.id, {
           name,
           startDate: startDate.toISOString(),
           targetDate: targetDate.toISOString(),
-        });
+        }));
         toast.success("Cycle updated");
       } else {
-        await createCycle({
+        await callAction(createCycle({
           teamId,
           name,
           startDate: startDate.toISOString(),
           targetDate: targetDate.toISOString(),
-        });
+        }));
         toast.success("Cycle created");
       }
       setOpen(false);

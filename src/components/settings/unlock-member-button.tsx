@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { LockOpen } from "lucide-react";
 import { unlockMember } from "@/actions/members";
+import { callAction } from "@/lib/action-result";
 
 export function UnlockMemberButton({ userId, name }: { userId: string; name: string }) {
   const router = useRouter();
@@ -13,7 +14,7 @@ export function UnlockMemberButton({ userId, name }: { userId: string; name: str
   async function unlock() {
     setPending(true);
     try {
-      await unlockMember(userId);
+      await callAction(unlockMember(userId));
       toast.success(`${name} can sign in again`);
       router.refresh();
     } catch (err) {

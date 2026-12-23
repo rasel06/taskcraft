@@ -14,6 +14,7 @@ import {
   uploadCommentAttachment,
   type CommentAttachmentInput,
 } from "@/actions/comments";
+import { callAction } from "@/lib/action-result";
 import {
   ATTACHMENT_ACCEPT,
   MAX_ATTACHMENT_SIZE,
@@ -94,7 +95,7 @@ async function uploadFiles(
     try {
       const formData = new FormData();
       formData.set("file", file);
-      const result = await uploadCommentAttachment(issueId, formData);
+      const result = await callAction(uploadCommentAttachment(issueId, formData));
       setPending((prev) =>
         prev.map((p) =>
           p.localId === localId ? { ...p, uploading: false, ...result } : p,
@@ -306,7 +307,7 @@ export function IssueDiscussion({
     setCommentAttachments([]);
     setPosting(true);
     try {
-      const created = await addComment(issueId, text, undefined, attachments);
+      const created = await callAction(addComment(issueId, text, undefined, attachments));
       setLocalComments((prev) =>
         prev.map((c) =>
           c.id === tempId
@@ -366,7 +367,7 @@ export function IssueDiscussion({
     setReplyAttachments([]);
     setReplying(true);
     try {
-      const created = await addComment(issueId, text, parentId, attachments);
+      const created = await callAction(addComment(issueId, text, parentId, attachments));
       setLocalComments((prev) =>
         prev.map((c) =>
           c.id === tempId
@@ -401,7 +402,7 @@ export function IssueDiscussion({
     setEditingId(null);
     setSaving(true);
     try {
-      await updateComment(commentId, text);
+      await callAction(updateComment(commentId, text));
       router.refresh();
     } catch (err) {
       setLocalComments((prev) =>
@@ -423,7 +424,7 @@ export function IssueDiscussion({
       prev.filter((c) => c.id !== commentId && c.parentId !== commentId),
     );
     try {
-      await deleteComment(commentId);
+      await callAction(deleteComment(commentId));
       router.refresh();
     } catch (err) {
       setLocalComments((prev) => [...prev, ...removed]);

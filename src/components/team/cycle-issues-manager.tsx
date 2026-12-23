@@ -8,6 +8,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { StatusIcon } from "@/components/shared/status-icon";
 import { PriorityIcon } from "@/components/shared/priority-icon";
 import { updateIssue } from "@/actions/issues";
+import { callAction } from "@/lib/action-result";
 import type { IssueView } from "@/lib/issue-view";
 
 export function CycleIssuesManager({
@@ -28,7 +29,7 @@ export function CycleIssuesManager({
   async function add(issueId: string) {
     setPendingId(issueId);
     try {
-      await updateIssue(issueId, { cycleId });
+      await callAction(updateIssue(issueId, { cycleId }));
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to add issue");
@@ -40,7 +41,7 @@ export function CycleIssuesManager({
   async function remove(issueId: string) {
     setPendingId(issueId);
     try {
-      await updateIssue(issueId, { cycleId: null });
+      await callAction(updateIssue(issueId, { cycleId: null }));
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to remove issue");

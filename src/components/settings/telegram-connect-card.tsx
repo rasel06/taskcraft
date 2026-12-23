@@ -10,6 +10,7 @@ import {
   disconnectTelegramAccount,
   setTelegramNotifications,
 } from "@/actions/notifications";
+import { callAction } from "@/lib/action-result";
 
 export function TelegramConnectCard({
   configured,
@@ -28,7 +29,7 @@ export function TelegramConnectCard({
   async function generate() {
     setPending(true);
     try {
-      const result = await generateTelegramLinkCode();
+      const result = await callAction(generateTelegramLinkCode());
       setCode(result.code);
       setLinkUrl(result.linkUrl);
     } catch (err) {
@@ -41,7 +42,7 @@ export function TelegramConnectCard({
   async function disconnect() {
     setPending(true);
     try {
-      await disconnectTelegramAccount();
+      await callAction(disconnectTelegramAccount());
       toast.success("Telegram disconnected");
       setCode(null);
       setLinkUrl(null);
@@ -55,7 +56,7 @@ export function TelegramConnectCard({
   async function toggle(value: boolean) {
     setEnabled(value);
     try {
-      await setTelegramNotifications(value);
+      await callAction(setTelegramNotifications(value));
     } catch (err) {
       setEnabled(!value);
       toast.error(err instanceof Error ? err.message : "Failed to update");

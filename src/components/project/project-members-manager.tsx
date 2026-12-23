@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { addProjectMember, removeProjectMember } from "@/actions/projects";
+import { callAction } from "@/lib/action-result";
 import type { UserLite } from "@/lib/types";
 
 interface Member {
@@ -34,7 +35,7 @@ export function ProjectMembersManager({
 
   async function add(userId: string) {
     try {
-      await addProjectMember(projectId, userId);
+      await callAction(addProjectMember(projectId, userId));
       toast.success("Member added");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to add member");
@@ -43,7 +44,7 @@ export function ProjectMembersManager({
 
   async function remove(userId: string) {
     try {
-      await removeProjectMember(projectId, userId);
+      await callAction(removeProjectMember(projectId, userId));
       toast.success("Member removed");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to remove member");

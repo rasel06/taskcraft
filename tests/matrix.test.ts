@@ -7,16 +7,28 @@ import { after, before, test } from "node:test";
 import { PRESETS, serializeGrants } from "@/lib/grants";
 import { getProjectStatuses, getIssueStatusPresets } from "@/lib/data";
 import { prisma } from "@/lib/prisma";
-import * as comments from "@/actions/comments";
-import * as cycles from "@/actions/cycles";
-import * as presets from "@/actions/issue-status-presets";
-import * as issues from "@/actions/issues";
-import * as members from "@/actions/members";
-import * as milestones from "@/actions/milestones";
-import * as projects from "@/actions/projects";
-import * as roles from "@/actions/roles";
-import * as statuses from "@/actions/statuses";
-import * as teams from "@/actions/teams";
+import * as commentsActions from "@/actions/comments";
+import * as cyclesActions from "@/actions/cycles";
+import * as presetsActions from "@/actions/issue-status-presets";
+import * as issuesActions from "@/actions/issues";
+import * as membersActions from "@/actions/members";
+import * as milestonesActions from "@/actions/milestones";
+import * as projectsActions from "@/actions/projects";
+import * as rolesActions from "@/actions/roles";
+import * as statusesActions from "@/actions/statuses";
+import * as teamsActions from "@/actions/teams";
+import { unwrap } from "./unwrap";
+
+const comments = unwrap(commentsActions);
+const cycles = unwrap(cyclesActions);
+const presets = unwrap(presetsActions);
+const issues = unwrap(issuesActions);
+const members = unwrap(membersActions);
+const milestones = unwrap(milestonesActions);
+const projects = unwrap(projectsActions);
+const roles = unwrap(rolesActions);
+const statuses = unwrap(statusesActions);
+const teams = unwrap(teamsActions);
 
 const run = randomUUID().slice(0, 8);
 

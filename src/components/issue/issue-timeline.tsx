@@ -27,6 +27,7 @@ import { StatusIcon } from "@/components/shared/status-icon";
 import { PriorityBadge } from "@/components/shared/priority-icon";
 import { useIssueStatusLookup } from "@/components/shared/issue-statuses-context";
 import { getIssueTimeline, type IssueTimeline } from "@/actions/issues";
+import { callAction } from "@/lib/action-result";
 import { formatActivityValue } from "@/components/issue/issue-activity";
 import { cn } from "@/lib/utils";
 
@@ -439,7 +440,7 @@ export function IssueTimelineButton({
     setLoading(true);
     setError(null);
     try {
-      setData(await getIssueTimeline(issueId));
+      setData(await callAction(getIssueTimeline(issueId)));
       setNow(Date.now());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't load the timeline");

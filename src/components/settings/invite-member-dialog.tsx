@@ -20,6 +20,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Field, FormSection, FormError } from "@/components/ui/form";
 import { createMember } from "@/actions/members";
+import { callAction } from "@/lib/action-result";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -57,7 +58,7 @@ export function InviteMemberDialog({ roles }: { roles: { id: string; name: strin
     setError(null);
     setPending(true);
     try {
-      await createMember({ name, email, bankId, fileNumber, mobile, password, roleId: roleId || null });
+      await callAction(createMember({ name, email, bankId, fileNumber, mobile, password, roleId: roleId || null }));
       toast.success(`${name} added to the workspace`);
       router.refresh();
       if (createMore) {

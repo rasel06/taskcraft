@@ -23,6 +23,7 @@ import { PriorityIcon } from "@/components/shared/priority-icon";
 import { StatusIcon } from "@/components/shared/status-icon";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { createIssue } from "@/actions/issues";
+import { callAction } from "@/lib/action-result";
 import { AttachmentGrid, AttachmentPickerButton, uploadStagedFiles, useStagedFiles } from "@/components/issue/issue-attachments";
 import { PRIORITIES } from "@/lib/constants";
 import { useProjectIssueStatuses, defaultIssueStatusName } from "@/components/shared/issue-statuses-context";
@@ -107,7 +108,7 @@ export function CreateIssueDialog({
         attachments = await uploadStagedFiles(projectId, stagedFiles);
         setUploading(false);
       }
-      const issue = await createIssue({
+      const issue = await callAction(createIssue({
         title,
         description,
         status: effectiveStatus,
@@ -116,7 +117,7 @@ export function CreateIssueDialog({
         projectId,
         labels,
         attachments,
-      });
+      }));
       toast.success(`Issue ${issue.id} created`);
       if (createMore) {
         resetFields();

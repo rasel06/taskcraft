@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { deleteRole } from "@/actions/roles";
+import { callAction } from "@/lib/action-result";
 
 export function DeleteRoleDialog({ roleId, name, memberCount }: { roleId: string; name: string; memberCount: number }) {
   const router = useRouter();
@@ -24,7 +25,7 @@ export function DeleteRoleDialog({ roleId, name, memberCount }: { roleId: string
   async function handleDelete() {
     setPending(true);
     try {
-      await deleteRole(roleId);
+      await callAction(deleteRole(roleId));
       toast.success(`${name} deleted`);
       setOpen(false);
       router.refresh();

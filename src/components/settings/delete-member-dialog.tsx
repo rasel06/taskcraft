@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { deleteMember } from "@/actions/members";
+import { callAction } from "@/lib/action-result";
 
 export function DeleteMemberDialog({ userId, name }: { userId: string; name: string }) {
   const router = useRouter();
@@ -24,7 +25,7 @@ export function DeleteMemberDialog({ userId, name }: { userId: string; name: str
   async function handleDelete() {
     setPending(true);
     try {
-      await deleteMember(userId);
+      await callAction(deleteMember(userId));
       toast.success(`${name} removed from the workspace`);
       setOpen(false);
       router.refresh();

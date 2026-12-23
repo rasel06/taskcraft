@@ -41,6 +41,7 @@ import { StatusIcon } from "@/components/shared/status-icon";
 import { PriorityIcon } from "@/components/shared/priority-icon";
 import { updateIssue } from "@/actions/issues";
 import { addIssueStatusPresetToProject } from "@/actions/issue-status-presets";
+import { callAction } from "@/lib/action-result";
 import { ProjectStatusIcon } from "@/components/shared/project-status-icon";
 import { PRIORITIES } from "@/lib/constants";
 import { useProjectIssueStatuses, useIssueStatusColumns } from "@/components/shared/issue-statuses-context";
@@ -155,7 +156,7 @@ export function Board({
     setDragIssueId(null);
     if (!issue || issue.status === status) return;
     try {
-      await updateIssue(issue.id, { status });
+      await callAction(updateIssue(issue.id, { status }));
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to move issue");
@@ -374,7 +375,7 @@ function AddStatusFromPresets({ projectId, statuses }: { projectId: string; stat
   async function add(presetId: string) {
     setBusy(true);
     try {
-      await addIssueStatusPresetToProject(projectId, presetId);
+      await callAction(addIssueStatusPresetToProject(projectId, presetId));
       toast.success("Status added");
       router.refresh();
     } catch (err) {

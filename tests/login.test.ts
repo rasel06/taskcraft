@@ -6,10 +6,16 @@ import { AUDIT_ACTIONS } from "@/lib/audit-labels";
 import { getCurrentUser, getSessionUser, hashPassword, verifyPassword } from "@/lib/auth";
 import { ADMIN_GRANTS, MEMBER_GRANTS, serializeGrants } from "@/lib/grants";
 import { prisma } from "@/lib/prisma";
-import * as members from "@/actions/members";
-import * as roles from "@/actions/roles";
-import * as teams from "@/actions/teams";
-import * as users from "@/actions/users";
+import * as membersActions from "@/actions/members";
+import * as rolesActions from "@/actions/roles";
+import * as teamsActions from "@/actions/teams";
+import * as usersActions from "@/actions/users";
+import { unwrap } from "./unwrap";
+
+const members = unwrap(membersActions);
+const roles = unwrap(rolesActions);
+const teams = unwrap(teamsActions);
+const users = unwrap(usersActions);
 
 const run = randomUUID().slice(0, 8);
 const RIGHT = `Right-${run}`;
@@ -119,10 +125,10 @@ test("an easy password has to be changed before anything else works", async () =
   await assert.rejects(users.updateProfile(id, { name: "x" }), /Not signed in/);
 
   const change = (currentPassword: string, newPassword: string) => users.changeOwnPassword({ currentPassword, newPassword });
-  assert.match((await change("password123", "Password123")).error!, /easy to guess/);
-  assert.match((await change("password123", "short")).error!, /at least 8/);
-  assert.match((await change("not it", `New-${run}`)).error!, /incorrect/);
-  assert.equal((await change("password123", `New-${run}`)).error, null);
+  await assert.rejects(change("password123", "Password123"), /easy to guess/);
+  await assert.rejects(change("password123", "short"), /at least 8/);
+  await assert.rejects(change("not it", `New-${run}`), /incorrect/);
+  await change("password123", `New-${run}`);
   assert.equal(await prisma.session.count({ where: { userId: id } }), 0, "signed out everywhere");
   assert.equal((await login(email, `New-${run}`)).status, 200);
   assert.equal((await state()).mustChangePassword, false);
@@ -135,7 +141,7 @@ test("a password someone else chose has to be changed, and can't be kept", async
   assert.equal(await prisma.session.count({ where: { userId: id } }), 0);
   assert.equal((await state()).mustChangePassword, true);
   await session(id);
-  assert.match((await users.changeOwnPassword({ currentPassword: `Temp-${run}`, newPassword: `Temp-${run}` })).error!, /aren't using now/);
+  await assert.rejects(users.changeOwnPassword({ currentPassword: `Temp-${run}`, newPassword: `Temp-${run}` }), /aren't using now/);
 
   await session(admin);
   const tag = randomUUID().slice(0, 12);
@@ -148,8 +154,8 @@ test("a password someone else chose has to be changed, and can't be kept", async
 test("wrong current passwords count too", async () => {
   await session(id);
   const change = (currentPassword: string) => users.changeOwnPassword({ currentPassword, newPassword: `New-${run}` });
-  for (let i = 0; i < 5; i++) assert.ok((await change("wrong")).error);
-  assert.match((await change(RIGHT)).error!, /Too many/);
+  for (let i = 0; i < 5; i++) await assert.rejects(change("wrong"), /incorrect|Too many/);
+  await assert.rejects(change(RIGHT), /Too many/);
   assert.ok(await verifyPassword(RIGHT, (await state()).passwordHash));
 });
 

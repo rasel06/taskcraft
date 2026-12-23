@@ -172,6 +172,10 @@ The sections above are the original build prompt. The live application has since
 - `User.mustChangePassword` is set for new members, after a reset, and when someone signs in with an easy password (`src/lib/passwords.ts`, which includes the seeded one). Until they choose a new one, `getCurrentUser()` returns null for them, so nothing but `/change-password` is open; only that page and `changeOwnPassword` use `getSessionUser()`.
 - `AuditEvent` records sign-ins, wrong passwords, locks, password changes and resets, changes to members, roles, team members, team and project leads, and every deletion. `recordAudit` (`src/lib/audit.ts`) runs in the same transaction as the change. New actions of these kinds must record themselves; wording is in `src/lib/audit-labels.ts`. Passwords are never recorded, and contact details only as "changed", because people who read the log may not be allowed to see the member list. Entries keep names rather than links, and nothing in the app edits or deletes them.
 
+### Errors from Server Actions
+- Next.js hides the message of anything an action throws in production. So every exported action is wrapped in `reportErrors()` and throws `UserError` (`src/lib/action-result.ts`) for problems the person can act on; those come back as `{ ok: false, error }`. Anything else counts as a bug: it is logged, and the browser shows a general message.
+- The browser calls actions as `await callAction(someAction(...))`, which returns the action's value or throws the message to show. Without `callAction` a problem would pass unnoticed, so `npm test` checks every call.
+
 ### Multi-assignee issues
 - Issues support multiple assignees (`IssueAssignee` join table) instead of a single `assigneeId`. The New Issue dialog and the issue detail panel both use a multi-select (checkbox dropdown) with avatar-stack display. The board's "Group by Assignee" view places a card in every assignee's column.
 

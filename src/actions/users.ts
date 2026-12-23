@@ -7,35 +7,34 @@ import { getCurrentUser, getSessionUser, hashPassword } from "@/lib/auth";
 import { LOCK_MINUTES } from "@/lib/login-errors";
 import { checkPassword } from "@/lib/login-guard";
 import { passwordProblem } from "@/lib/passwords";
+import { UserError, reportErrors } from "@/lib/action-result";
 
-export async function updateProfile(userId: string, input: { name: string; avatarUrl?: string | null }) {
+export const updateProfile = reportErrors(async function (userId: string, input: { name: string; avatarUrl?: string | null }) {
   const currentUser = await getCurrentUser();
-  if (!currentUser) throw new Error("Not signed in");
-  if (currentUser.id !== userId) throw new Error("You can only edit your own profile");
+  if (!currentUser) throw new UserError("Not signed in");
+  if (currentUser.id !== userId) throw new UserError("You can only edit your own profile");
 
   const name = input.name.trim();
-  if (!name) throw new Error("Name is required");
+  if (!name) throw new UserError("Name is required");
   await prisma.user.update({
     where: { id: userId },
     data: { name, avatarUrl: input.avatarUrl ?? null },
   });
   revalidatePath("/", "layout");
-}
+});
 
 // Also open to someone who must change their password before anything else.
-// Problems are returned, not thrown: thrown messages don't reach the browser in
-// production.
-export async function changeOwnPassword(input: { currentPassword: string; newPassword: string }): Promise<{ error: string | null }> {
+export const changeOwnPassword = reportErrors(async function (input: { currentPassword: string; newPassword: string }) {
   const user = await getSessionUser();
-  if (!user) throw new Error("Not signed in");
+  if (!user) throw new UserError("Not signed in");
 
   const problem = passwordProblem(input.newPassword);
-  if (problem) return { error: problem };
+  if (problem) throw new UserError(problem);
 
   const result = await checkPassword(user, input.currentPassword);
-  if (result === "locked") return { error: `Too many wrong passwords. Try again in ${LOCK_MINUTES} minutes` };
-  if (result === "wrong") return { error: "Current password is incorrect" };
-  if (input.newPassword === input.currentPassword) return { error: "Choose a password you aren't using now" };
+  if (result === "locked") throw new UserError(`Too many wrong passwords. Try again in ${LOCK_MINUTES} minutes`);
+  if (result === "wrong") throw new UserError("Current password is incorrect");
+  if (input.newPassword === input.currentPassword) throw new UserError("Choose a password you aren't using now");
 
   const passwordHash = await hashPassword(input.newPassword);
   await prisma.$transaction([
@@ -44,5 +43,4 @@ export async function changeOwnPassword(input: { currentPassword: string; newPas
     recordAudit({ action: "password.changed", actor: user }),
   ]);
   revalidatePath("/settings/security");
-  return { error: null };
-}
+});

@@ -38,6 +38,7 @@ import {
 import { deleteUpload } from "@/lib/private-uploads";
 import { assertUnclaimedUploads } from "@/lib/attachment-claims";
 import { pickFields } from "@/lib/utils";
+import { UserError, reportErrors } from "@/lib/action-result";
 
 export interface CreateIssueInput {
   title: string;
@@ -85,7 +86,7 @@ async function resolveIssueStatus(
   }
 
   if (!statuses.some((s) => s.name === status)) {
-    throw new Error(`"${status}" is not a status in this project`);
+    throw new UserError(`"${status}" is not a status in this project`);
   }
 
   return status;
@@ -100,14 +101,14 @@ async function resolveIssueStatus(
  * Database value:
  *   issues/<uuid>.<extension>
  */
-export async function uploadIssueAttachment(
+export const uploadIssueAttachment = reportErrors(async function (
   projectId: string,
   formData: FormData,
 ): Promise<IssueAttachment> {
   const user = await getCurrentUser();
 
   if (!user) {
-    throw new Error("Not signed in");
+    throw new UserError("Not signed in");
   }
 
   // Used both for new issues and for adding files to existing ones; saving the
@@ -117,25 +118,25 @@ export async function uploadIssueAttachment(
     (hasGrant(user, "issue.update") && (await isAllowed(user, { action: "project.read", projectId })));
 
   if (!mayAttach) {
-    throw new Error("You don't have access to this project");
+    throw new UserError("You don't have access to this project");
   }
 
   const file = formData.get("file");
 
   if (!(file instanceof File)) {
-    throw new Error("No file provided");
+    throw new UserError("No file provided");
   }
 
   if (file.size === 0) {
-    throw new Error("File is empty");
+    throw new UserError("File is empty");
   }
 
   if (file.size > MAX_ATTACHMENT_SIZE) {
-    throw new Error("File is too large (max 10MB)");
+    throw new UserError("File is too large (max 10MB)");
   }
 
   if (!isAllowedAttachment(file.name)) {
-    throw new Error("Unsupported file type");
+    throw new UserError("Unsupported file type");
   }
 
   const bytes = Buffer.from(await file.arrayBuffer());
@@ -161,7 +162,7 @@ export async function uploadIssueAttachment(
     fileSize: file.size,
     url: `${ISSUE_UPLOAD_PREFIX}${storedName}`,
   };
-}
+});
 
 // Assignees must be in the project's team, or they couldn't open the issue. Its
 // milestone and cycle must belong to the same project and team.
@@ -178,27 +179,27 @@ async function assertIssueLinks(
     links.cycleId ? prisma.cycle.count({ where: { id: links.cycleId, teamId: project.teamId } }) : 1,
   ]);
   if (outside.length > 0) {
-    throw new Error(`Add ${outside.map((u) => u.name).join(", ")} to the project's team before assigning issues`);
+    throw new UserError(`Add ${outside.map((u) => u.name).join(", ")} to the project's team before assigning issues`);
   }
-  if (!milestone) throw new Error("That milestone belongs to another project");
-  if (!cycle) throw new Error("That cycle belongs to another team");
+  if (!milestone) throw new UserError("That milestone belongs to another project");
+  if (!cycle) throw new UserError("That cycle belongs to another team");
 }
 
-export async function createIssue(input: CreateIssueInput) {
+export const createIssue = reportErrors(async function (input: CreateIssueInput) {
   const title = input.title.trim();
 
   if (!title) {
-    throw new Error("Issue title is required");
+    throw new UserError("Issue title is required");
   }
 
   if (!input.projectId) {
-    throw new Error("Project is required");
+    throw new UserError("Project is required");
   }
 
   const user = await getCurrentUser();
 
   if (!user) {
-    throw new Error("Not signed in");
+    throw new UserError("Not signed in");
   }
 
   const assigneeIds = Array.from(new Set(input.assigneeIds ?? []));
@@ -210,11 +211,11 @@ export async function createIssue(input: CreateIssueInput) {
   });
 
   if (!project) {
-    throw new Error("Project not found");
+    throw new UserError("Project not found");
   }
 
   if (!(await isAllowed(user, { action: "issue.create", projectId: project.id }))) {
-    throw new Error("You don't have permission to create issues in this project");
+    throw new UserError("You don't have permission to create issues in this project");
   }
 
   await assertIssueLinks(project, { assigneeIds, milestoneId: input.milestoneId, cycleId: input.cycleId });
@@ -312,7 +313,7 @@ export async function createIssue(input: CreateIssueInput) {
   }
 
   return issue;
-}
+});
 
 const TRACKED_FIELDS = [
   "title",
@@ -367,7 +368,7 @@ const ISSUE_EDITABLE_FIELDS = [
   "attachments",
 ] as const;
 
-export async function updateIssue(
+export const updateIssue = reportErrors(async function (
   issueId: string,
   input: Partial<{
     title: string;
@@ -402,7 +403,7 @@ export async function updateIssue(
   });
 
   if (!before) {
-    throw new Error("Issue not found");
+    throw new UserError("Issue not found");
   }
 
   const access = await getIssueEditAccess(issueId, user);
@@ -422,7 +423,7 @@ export async function updateIssue(
       (await isAllowed(user, { action: "project.read", projectId: before.projectId }));
 
     if (!mayPlan) {
-      throw new Error(access.reason ?? "You can't edit this issue");
+      throw new UserError(access.reason ?? "You can't edit this issue");
     }
   }
 
@@ -562,7 +563,7 @@ export async function updateIssue(
       const nextSet = new Set(nextIds);
 
       if (user && beforeSet.has(user.id) && !nextSet.has(user.id)) {
-        throw new Error("You can't unassign yourself from an issue.");
+        throw new UserError("You can't unassign yourself from an issue.");
       }
 
       const sameSet =
@@ -660,9 +661,9 @@ export async function updateIssue(
   }
 
   return issue;
-}
+});
 
-export async function deleteIssue(issueId: string) {
+export const deleteIssue = reportErrors(async function (issueId: string) {
   const actor = await authorize({ action: "issue.delete", issueId });
 
   /*
@@ -683,7 +684,7 @@ export async function deleteIssue(issueId: string) {
   });
 
   if (!issue) {
-    throw new Error("Issue not found");
+    throw new UserError("Issue not found");
   }
 
   const files = [
@@ -709,7 +710,7 @@ export async function deleteIssue(issueId: string) {
   await Promise.all(files.map((file) => deleteUpload(file.url)));
 
   revalidatePath("/", "layout");
-}
+});
 
 type TimelinePerson = {
   id: string;
@@ -749,13 +750,13 @@ export interface IssueTimeline {
 
 // Full audit trail of one issue,
 // oldest first, for the card's Timeline dialog.
-export async function getIssueTimeline(
+export const getIssueTimeline = reportErrors(async function (
   issueId: string,
 ): Promise<IssueTimeline> {
   const user = await getCurrentUser();
 
   if (!user) {
-    throw new Error("Not signed in");
+    throw new UserError("Not signed in");
   }
 
   const personSelect = {
@@ -806,11 +807,11 @@ export async function getIssueTimeline(
   });
 
   if (!issue) {
-    throw new Error("Issue not found");
+    throw new UserError("Issue not found");
   }
 
   if (!(await isAllowed(user, { action: "project.read", projectId: issue.projectId }))) {
-    throw new Error("You don't have access to this issue");
+    throw new UserError("You don't have access to this issue");
   }
 
   const assigneeIds = new Set(
@@ -873,4 +874,4 @@ export async function getIssueTimeline(
 
     people: Object.fromEntries(people.map((person) => [person.id, person])),
   };
-}
+});

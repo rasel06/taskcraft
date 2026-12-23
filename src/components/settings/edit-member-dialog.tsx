@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Field, FormSection, FormError } from "@/components/ui/form";
 import { updateMember } from "@/actions/members";
+import { callAction } from "@/lib/action-result";
 import type { MemberDetail } from "@/lib/types";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -58,7 +59,7 @@ export function EditMemberDialog({
     setError(null);
     setPending(true);
     try {
-      await updateMember(member.id, { name, email, bankId, fileNumber, mobile, roleId: roleId || null });
+      await callAction(updateMember(member.id, { name, email, bankId, fileNumber, mobile, roleId: roleId || null }));
       toast.success("Member updated");
       setOpen(false);
       router.refresh();

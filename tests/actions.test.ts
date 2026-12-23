@@ -1,18 +1,26 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { after, before, beforeEach, test } from "node:test";
 import { ADMIN_GRANTS, MEMBER_GRANTS, serializeGrants, type Grants } from "@/lib/grants";
 import { removesLastAccessManager } from "@/lib/access-managers";
 import { getProjectIssues, getVisibleTeams } from "@/lib/data";
 import { prisma } from "@/lib/prisma";
 import { uploadExists } from "@/lib/private-uploads";
-import * as comments from "@/actions/comments";
-import * as issues from "@/actions/issues";
-import * as members from "@/actions/members";
-import * as projects from "@/actions/projects";
-import * as roles from "@/actions/roles";
-import * as teams from "@/actions/teams";
+import * as commentsActions from "@/actions/comments";
+import * as issuesActions from "@/actions/issues";
+import * as membersActions from "@/actions/members";
+import * as projectsActions from "@/actions/projects";
+import * as rolesActions from "@/actions/roles";
+import * as teamsActions from "@/actions/teams";
+import { unwrap } from "./unwrap";
+
+const comments = unwrap(commentsActions);
+const issues = unwrap(issuesActions);
+const members = unwrap(membersActions);
+const projects = unwrap(projectsActions);
+const roles = unwrap(rolesActions);
+const teams = unwrap(teamsActions);
 
 const run = randomUUID().slice(0, 8);
 const roleIds: string[] = [];
@@ -66,6 +74,34 @@ after(async () => {
   await prisma.$disconnect();
 });
 
+// These have no problems to report, so they aren't wrapped in reportErrors().
+const PLAIN = ["logout", "markIssueViewed"];
+
+async function problem(action: (...args: unknown[]) => Promise<unknown>, args: unknown[]) {
+  const result = (await action(...args)) as { ok: boolean; error?: string };
+  assert.equal(result.ok, false);
+  return result.error!;
+}
+
+test("the browser calls every action through callAction(), so no problem goes unnoticed", () => {
+  const src = new URL("../src/", import.meta.url);
+  let calls = 0;
+  for (const file of readdirSync(src, { recursive: true, encoding: "utf8" })) {
+    if (!/^(components|app|hooks)\/.*\.tsx?$/.test(file)) continue;
+    const code = readFileSync(new URL(file.replaceAll("[", "%5B").replaceAll("]", "%5D"), src), "utf8");
+    for (const [, imported] of code.matchAll(/import \{([^}]*)\} from "@\/actions\//g)) {
+      for (const name of imported.split(",").map((n) => n.trim()).filter((n) => n && !n.startsWith("type ") && !PLAIN.includes(n))) {
+        const uses = code.replace(/import \{[^}]*\} from "[^"]*";/g, "").replace(new RegExp(`typeof ${name}\\b`, "g"), "");
+        const total = uses.match(new RegExp(`\\b${name}\\b`, "g"))?.length ?? 0;
+        const wrapped = uses.match(new RegExp(`callAction\\(\\s*${name}\\(`, "g"))?.length ?? 0;
+        assert.equal(wrapped, total, `${name} in ${file}`);
+        calls += wrapped;
+      }
+    }
+  }
+  assert.ok(calls > 40, `only found ${calls} calls`);
+});
+
 test("every server action refuses signed-out users and roles without grants", async () => {
   const issue = await prisma.issue.create({ data: { id: `A-${run}`, number: 1, title: "x", projectId, creatorId: ids.powerless } });
   const comment = await prisma.issueComment.create({ data: { issueId: issue.id, userId: ids.powerless, body: "x" } });
@@ -107,10 +143,14 @@ test("every server action refuses signed-out users and roles without grants", as
   assert.deepEqual(Object.keys(found).sort(), [...Object.keys(guarded), ...ownAccount].sort(), "list new server actions here");
 
   for (const [name, args] of Object.entries(guarded)) {
+    // Returned rather than thrown: Next.js hides thrown messages from the browser in production.
     signIn(ids.powerless);
-    await assert.rejects(found[name](...args), DENIED, `${name} without grants`);
+    assert.match(await problem(found[name], args), DENIED, `${name} without grants`);
     signIn(null);
-    await assert.rejects(found[name](...args), /don't have permission|Not signed in/, `${name} signed out`);
+    assert.match(await problem(found[name], args), /don't have permission|Not signed in/, `${name} signed out`);
+  }
+  for (const name of ownAccount.filter((n) => !PLAIN.includes(n))) {
+    assert.match(await problem(found[name], ["x", {}]), /Not signed in/, `${name} signed out`);
   }
 });
 

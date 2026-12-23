@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { Pencil, Trash2, Plus, CalendarIcon, X } from "lucide-react";
@@ -24,6 +25,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { PriorityIcon } from "@/components/shared/priority-icon";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { createProject, updateProject, addProjectMember, removeProjectMember } from "@/actions/projects";
+import { callAction } from "@/lib/action-result";
 import { PRIORITIES, DATE_GRANULARITIES, type DateGranularity } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import type { TeamWithProjects, UserLite, ProjectOverview } from "@/lib/types";
@@ -103,6 +105,7 @@ export function CreateProjectDrawer({
   currentUserId?: string;
   trigger: React.ReactNode;
 }) {
+  const router = useRouter();
   const isEdit = !!project;
   const [open, setOpen] = React.useState(false);
   const [pending, setPending] = React.useState<"draft" | "publish" | null>(null);
@@ -179,21 +182,21 @@ export function CreateProjectDrawer({
     }
     setPending("publish");
     try {
-      await updateProject(project.id, {
+      await callAction(updateProject(project.id, {
         name,
         description: description || null,
         priority,
         leadId,
         startDate: startDate?.toISOString() ?? null,
         targetDate: targetDate?.toISOString() ?? null,
-      });
+      }));
       // Reconcile members against the new selection; the lead is always a member.
       const desired = new Set([...memberIds, leadId]);
       const previous = new Set(project.memberIds);
       const toAdd = [...desired].filter((id) => !previous.has(id));
       const toRemove = [...previous].filter((id) => !desired.has(id) && id !== currentUserId);
-      await Promise.all(toAdd.map((id) => addProjectMember(project.id, id)));
-      await Promise.all(toRemove.map((id) => removeProjectMember(project.id, id)));
+      await Promise.all(toAdd.map((id) => callAction(addProjectMember(project.id, id))));
+      await Promise.all(toRemove.map((id) => callAction(removeProjectMember(project.id, id))));
       toast.success("Project updated");
       setOpen(false);
     } catch (err) {
@@ -253,7 +256,7 @@ export function CreateProjectDrawer({
     }
     setPending(mode);
     try {
-      await createProject({
+      const created = await callAction(createProject({
         name,
         description,
         teamId,
@@ -266,7 +269,7 @@ export function CreateProjectDrawer({
         milestones: milestones.map((m) => ({ name: m.name, description: m.description })),
         issueStatusPresetIds: workflow.presetIds,
         defaultIssueStatusPresetId: workflow.defaultPresetId,
-      });
+      }));
       toast.success(mode === "draft" ? "Saved as draft" : "Project published");
       if (createMore) {
         resetFields();
@@ -274,6 +277,7 @@ export function CreateProjectDrawer({
       } else {
         setOpen(false);
         reset();
+        if (mode !== "draft") router.push(`/projects/${created.id}`);
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to create project");

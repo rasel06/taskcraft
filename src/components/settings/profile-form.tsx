@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { updateProfile } from "@/actions/users";
+import { callAction } from "@/lib/action-result";
 import type { UserLite } from "@/lib/types";
 
 export function ProfileForm({ user }: { user: UserLite }) {
@@ -16,7 +17,7 @@ export function ProfileForm({ user }: { user: UserLite }) {
   async function save() {
     setPending(true);
     try {
-      await updateProfile(user.id, { name, avatarUrl: user.avatarUrl });
+      await callAction(updateProfile(user.id, { name, avatarUrl: user.avatarUrl }));
       toast.success("Profile updated");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to save");

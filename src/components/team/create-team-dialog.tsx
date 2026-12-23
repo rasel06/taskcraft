@@ -21,6 +21,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Field, FormSection, FormError } from "@/components/ui/form";
 import { createTeam, updateTeam } from "@/actions/teams";
+import { callAction } from "@/lib/action-result";
 import { Check, ChevronDown } from "lucide-react";
 import { TIMEZONES, TEAM_ICONS, TEAM_COLORS } from "@/lib/constants";
 import { TEAM_ICON_MAP } from "@/components/shared/team-icon";
@@ -99,13 +100,13 @@ export function CreateTeamDialog({
     setPending(true);
     try {
       if (isEdit && team) {
-        await updateTeam(team.id, { name, timezone, isPrivate, icon, color, leadId });
+        await callAction(updateTeam(team.id, { name, timezone, isPrivate, icon, color, leadId }));
         toast.success(`Team "${name}" updated`);
         setOpen(false);
         router.refresh();
         return;
       }
-      const created = await createTeam({
+      const created = await callAction(createTeam({
         name,
         identifier,
         timezone,
@@ -114,7 +115,7 @@ export function CreateTeamDialog({
         color,
         leadId,
         cloneFromTeamId: cloneFrom === "none" ? null : cloneFrom,
-      });
+      }));
       toast.success(`Team "${created.name}" created`);
       if (createMore) {
         resetFields();

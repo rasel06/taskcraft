@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Field, FormError } from "@/components/ui/form";
 import { changeOwnPassword } from "@/actions/users";
+import { callAction } from "@/lib/action-result";
 
 export function ChangePasswordForm() {
   const router = useRouter();
@@ -26,11 +27,7 @@ export function ChangePasswordForm() {
     setError(null);
     setPending(true);
     try {
-      const result = await changeOwnPassword({ currentPassword, newPassword });
-      if (result.error) {
-        setError(result.error);
-        return;
-      }
+      await callAction(changeOwnPassword({ currentPassword, newPassword }));
       toast.success("Password changed - please sign in again");
       router.push("/login");
     } catch (err) {

@@ -45,6 +45,7 @@ import { UserAvatar } from "@/components/shared/user-avatar";
 import { TeamIconBadge } from "@/components/shared/team-icon";
 import { updateIssue, deleteIssue } from "@/actions/issues";
 import { markIssueViewed } from "@/actions/comments";
+import { callAction } from "@/lib/action-result";
 import { PRIORITIES } from "@/lib/constants";
 import { useProjectIssueStatuses } from "@/components/shared/issue-statuses-context";
 import { formatDate } from "@/lib/utils";
@@ -185,7 +186,7 @@ export function IssueDetailModal({
           ...uploaded,
         ];
       }
-      await updateIssue(issue.id, input);
+      await callAction(updateIssue(issue.id, input));
       setRemovedUrls(new Set());
       clearFiles();
       toast.success("Changes saved");
@@ -204,7 +205,7 @@ export function IssueDetailModal({
     failure: string,
   ) {
     try {
-      await updateIssue(issue.id, input);
+      await callAction(updateIssue(issue.id, input));
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : failure);
@@ -223,7 +224,7 @@ export function IssueDetailModal({
   async function handleDelete() {
     setDeleting(true);
     try {
-      await deleteIssue(issue.id);
+      await callAction(deleteIssue(issue.id));
       toast.success(`${issue.id} deleted`);
       setConfirmDelete(false);
       setOpen(false);

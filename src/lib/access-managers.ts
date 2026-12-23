@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { coversGrants, parseGrants } from "@/lib/grants";
+import { UserError } from "@/lib/action-result";
 
 // Someone who can fix anyone's access. The workspace must never run out of them.
 function isAccessManager(permissions: string | null | undefined) {
@@ -20,6 +21,6 @@ export function removesLastAccessManager(users: Person[], change: Change) {
 export async function assertAccessManagerRemains(change: Change) {
   const users = await prisma.user.findMany({ select: { id: true, role: { select: { id: true, permissions: true } } } });
   if (removesLastAccessManager(users, change)) {
-    throw new Error("This would leave nobody who can manage members and roles. Give someone else that access first");
+    throw new UserError("This would leave nobody who can manage members and roles. Give someone else that access first");
   }
 }

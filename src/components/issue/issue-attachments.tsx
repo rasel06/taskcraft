@@ -27,6 +27,7 @@ import {
   type IssueAttachment,
 } from "@/lib/attachments";
 import { uploadIssueAttachment } from "@/actions/issues";
+import { callAction } from "@/lib/action-result";
 import { cn } from "@/lib/utils";
 
 export function issueAttachmentUrl(
@@ -112,7 +113,7 @@ export async function uploadStagedFiles(
     const formData = new FormData();
     formData.append("file", s.file);
     try {
-      uploaded.push(await uploadIssueAttachment(projectId, formData));
+      uploaded.push(await callAction(uploadIssueAttachment(projectId, formData)));
     } catch (err) {
       throw new Error(
         `${s.file.name}: ${err instanceof Error ? err.message : "upload failed"}`,

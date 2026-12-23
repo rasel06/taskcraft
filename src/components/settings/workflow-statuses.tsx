@@ -20,6 +20,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { FormError, RequiredMark } from "@/components/ui/form";
 import { ProjectStatusIcon } from "@/components/shared/project-status-icon";
 import { createStatus, updateStatus, deleteStatus, reorderStatuses, setDefaultStatus } from "@/actions/statuses";
+import { callAction } from "@/lib/action-result";
 import {
   PROJECT_STATUS_CATEGORIES,
   PROJECT_STATUS_COLORS,
@@ -98,19 +99,19 @@ export function useStatusMutations(kind: StatusKind, projectId?: string | null) 
       const next = [...statuses];
       const [item] = next.splice(index, 1);
       next.splice(target, 0, item);
-      return run(() => reorderStatuses(kind, next.map((s) => s.id), projectId), "Order updated");
+      return run(() => callAction(reorderStatuses(kind, next.map((s) => s.id), projectId)), "Order updated");
     },
     [kind, projectId, run],
   );
 
   const reorder = React.useCallback(
-    (orderedIds: string[]) => run(() => reorderStatuses(kind, orderedIds, projectId), "Order updated"),
+    (orderedIds: string[]) => run(() => callAction(reorderStatuses(kind, orderedIds, projectId)), "Order updated"),
     [kind, projectId, run],
   );
 
   const makeDefault = React.useCallback(
     (status: ProjectStatusDef) =>
-      run(() => setDefaultStatus(kind, status.id, projectId), `${status.name} is now the default`),
+      run(() => callAction(setDefaultStatus(kind, status.id, projectId)), `${status.name} is now the default`),
     [kind, projectId, run],
   );
 
@@ -356,10 +357,10 @@ export function StatusFormDialog({
         await save({ name, category, color });
         toast.success(isEdit ? "Status updated" : "Status created");
       } else if (isEdit) {
-        await updateStatus(kind, status.id, { name, category, color }, projectId);
+        await callAction(updateStatus(kind, status.id, { name, category, color }, projectId));
         toast.success("Status updated");
       } else {
-        await createStatus(kind, { name, category, color }, projectId);
+        await callAction(createStatus(kind, { name, category, color }, projectId));
         toast.success("Status created");
       }
       setOpen(false);
@@ -531,7 +532,7 @@ export function DeleteStatusDialog({
   async function handleDelete() {
     setPending(true);
     try {
-      const result = await deleteStatus(kind, status.id, needsReplacement ? replacementId : null, projectId);
+      const result = await callAction(deleteStatus(kind, status.id, needsReplacement ? replacementId : null, projectId));
       toast.success(
         result.moved > 0
           ? `${status.name} ${remove ? "removed" : "deleted"} · ${plural(kind, result.moved)} moved to ${result.to}`

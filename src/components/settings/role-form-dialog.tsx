@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Field, FormSection, FormError } from "@/components/ui/form";
 import { PermissionEditor } from "@/components/settings/permission-editor";
 import { createRole, updateRole } from "@/actions/roles";
+import { callAction } from "@/lib/action-result";
 import { PRESET_DESCRIPTIONS, matchingPreset } from "@/lib/grant-labels";
 import { MEMBER_GRANTS, PRESETS, coversGrants, serializeGrants, withRequiredReads, type Grants } from "@/lib/grants";
 import { cn } from "@/lib/utils";
@@ -65,10 +66,10 @@ export function RoleFormDialog({ role, held }: { role?: RoleLite; held: Grants }
     setPending(true);
     try {
       if (isEdit) {
-        await updateRole(role.id, { name, permissions: grants });
+        await callAction(updateRole(role.id, { name, permissions: grants }));
         toast.success("Role updated");
       } else {
-        await createRole({ name, permissions: grants });
+        await callAction(createRole({ name, permissions: grants }));
         toast.success("Role created");
       }
       setConfirmingClose(false);

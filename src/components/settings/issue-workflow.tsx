@@ -31,6 +31,7 @@ import {
   setIssueStatusPresetPreselected,
   updateIssueStatusPreset,
 } from "@/actions/issue-status-presets";
+import { callAction } from "@/lib/action-result";
 import {
   PROJECT_STATUS_CATEGORIES,
   type IssueStatusDef,
@@ -130,7 +131,7 @@ export function IssueStatusPresetLibrary({
     ordered.map((p) => p.id),
     (next) => {
       setOrder(next);
-      run(() => reorderIssueStatusPresets(next), "Order updated");
+      run(() => callAction(reorderIssueStatusPresets(next)), "Order updated");
     },
     access.update && !busy,
   );
@@ -147,7 +148,7 @@ export function IssueStatusPresetLibrary({
             kind="issue"
             title="New status preset"
             description="Projects can add it to their workflow once it exists."
-            save={(input) => createIssueStatusPreset(input)}
+            save={(input) => callAction(createIssueStatusPreset(input))}
             trigger={
               <Button variant="primary" size="sm" className="shrink-0">
                 <Plus className="h-3.5 w-3.5" /> New status
@@ -186,7 +187,7 @@ export function IssueStatusPresetLibrary({
                 <Switch
                   checked={p.preselected}
                   disabled={!access.update || busy}
-                  onCheckedChange={(v) => run(() => setIssueStatusPresetPreselected(p.id, v))}
+                  onCheckedChange={(v) => run(() => callAction(setIssueStatusPresetPreselected(p.id, v)))}
                 />
               </label>
               <div className="flex items-center gap-1">
@@ -200,7 +201,7 @@ export function IssueStatusPresetLibrary({
                         ? `Changes apply to the ${used} project${used === 1 ? "" : "s"} using it; a rename also renames the status on their issues.`
                         : "Not used by any project yet."
                     }
-                    save={(input) => updateIssueStatusPreset(p.id, input)}
+                    save={(input) => callAction(updateIssueStatusPreset(p.id, input))}
                     trigger={
                       <IconButton title="Edit">
                         <Pencil className="h-3.5 w-3.5" />
@@ -245,7 +246,7 @@ export function IssueStatusPresetLibrary({
               onClick={() => {
                 const target = deleting;
                 setDeleting(null);
-                if (target) run(() => deleteIssueStatusPreset(target.id), `${target.name} deleted`);
+                if (target) run(() => callAction(deleteIssueStatusPreset(target.id)), `${target.name} deleted`);
               }}
             >
               Delete status
@@ -290,7 +291,7 @@ export function ProjectWorkflowEditor({
   async function add(presetId: string) {
     setAdding(true);
     try {
-      await addIssueStatusPresetToProject(projectId, presetId);
+      await callAction(addIssueStatusPresetToProject(projectId, presetId));
       toast.success("Status added");
       router.refresh();
     } catch (err) {
