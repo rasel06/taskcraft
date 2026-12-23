@@ -2,10 +2,8 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { Lock, Globe2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { updateTeam } from "@/actions/teams";
@@ -26,7 +24,6 @@ export function TeamSettingsForm({
     name: string;
     identifier: string;
     timezone: string;
-    isPrivate: boolean;
     leadId: string | null;
     icon: string;
     color: string;
@@ -37,7 +34,6 @@ export function TeamSettingsForm({
 }) {
   const [name, setName] = React.useState(team.name);
   const [timezone, setTimezone] = React.useState(team.timezone);
-  const [isPrivate, setIsPrivate] = React.useState(team.isPrivate);
   const [leadId, setLeadId] = React.useState(team.leadId ?? "");
   const [icon, setIcon] = React.useState(team.icon);
   const [color, setColor] = React.useState(team.color);
@@ -46,7 +42,7 @@ export function TeamSettingsForm({
   async function save() {
     setPending(true);
     try {
-      await callAction(updateTeam(team.id, { name, timezone, isPrivate, leadId: leadId || undefined, icon, color }));
+      await callAction(updateTeam(team.id, { name, timezone, leadId: leadId || undefined, icon, color }));
       toast.success("Team settings saved");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to save");
@@ -142,18 +138,6 @@ export function TeamSettingsForm({
             ))}
           </SelectContent>
         </Select>
-      </div>
-      <div className="flex items-start justify-between rounded-md border border-input px-3 py-2.5">
-        <div className="flex items-start gap-2">
-          {isPrivate ? <Lock className="mt-0.5 h-4 w-4 text-muted-foreground" /> : <Globe2 className="mt-0.5 h-4 w-4 text-muted-foreground" />}
-          <div>
-            <div className="text-sm text-foreground">{isPrivate ? "Private team" : "Public team"}</div>
-            <div className="text-xs text-muted-foreground">
-              Only members and roles with &quot;View all teams&quot; permission can access this team
-            </div>
-          </div>
-        </div>
-        <Switch checked={isPrivate} onCheckedChange={setIsPrivate} disabled={!canManage} />
       </div>
       <Button variant="primary" className="w-fit" onClick={save} disabled={pending || !canManage}>
         {pending ? "Saving..." : "Save changes"}

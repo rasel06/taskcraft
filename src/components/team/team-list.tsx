@@ -7,8 +7,6 @@ import {
   Crown,
   Users,
   FolderKanban,
-  Lock,
-  Globe2,
   UserCheck,
   ListTree,
   RefreshCw,
@@ -104,13 +102,6 @@ export function TeamList({
                   <span className="hidden w-24 items-center justify-end gap-1 text-right text-xs text-faint-foreground md:flex">
                     <FolderKanban className="h-3.5 w-3.5 shrink-0" />
                     {t.projects.length} project{t.projects.length === 1 ? "" : "s"}
-                  </span>
-                  <span title={t.isPrivate ? "Private" : "Public"} className="flex w-6 justify-center">
-                    {t.isPrivate ? (
-                      <Lock className="h-3.5 w-3.5 text-faint-foreground" />
-                    ) : (
-                      <Globe2 className="h-3.5 w-3.5 text-faint-foreground" />
-                    )}
                   </span>
                 </div>
 

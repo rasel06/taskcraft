@@ -7,7 +7,7 @@ import { Board } from "@/components/board/board";
 import { AccessDenied } from "@/components/shared/access-denied";
 import { CreateIssueDialog } from "@/components/issue/create-issue-dialog";
 import { Button } from "@/components/ui/button";
-import { Plus, Lock } from "lucide-react";
+import { Plus } from "lucide-react";
 
 export default async function TeamIssuesPage({ params }: { params: Promise<{ teamId: string }> }) {
   const { teamId } = await params;
@@ -25,7 +25,7 @@ export default async function TeamIssuesPage({ params }: { params: Promise<{ tea
   if (!allowed) {
     return (
       <div className="flex flex-1 flex-col">
-        <TeamHeader name={team.name} isPrivate={team.isPrivate} />
+        <TeamHeader name={team.name} />
         <AccessDenied />
       </div>
     );
@@ -43,7 +43,7 @@ export default async function TeamIssuesPage({ params }: { params: Promise<{ tea
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
-      <TeamHeader name={team.name} isPrivate={team.isPrivate}>
+      <TeamHeader name={team.name}>
         {projects.length > 0 && (
           <CreateIssueDialog
             projects={projects}
@@ -61,11 +61,10 @@ export default async function TeamIssuesPage({ params }: { params: Promise<{ tea
   );
 }
 
-function TeamHeader({ name, isPrivate, children }: { name: string; isPrivate: boolean; children?: React.ReactNode }) {
+function TeamHeader({ name, children }: { name: string; children?: React.ReactNode }) {
   return (
     <header className="flex items-center gap-2 border-b border-border px-5 py-3">
       <h1 className="text-sm font-semibold text-foreground">{name}</h1>
-      {isPrivate && <Lock className="h-3.5 w-3.5 text-faint-foreground" />}
       <span className="text-sm text-faint-foreground">Issues</span>
       <div className="ml-auto">{children}</div>
     </header>

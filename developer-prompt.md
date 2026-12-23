@@ -163,9 +163,9 @@ The sections above are the original build prompt. The live application has since
 - The user manual is `public/docs/user-manual.html`, opened from the question mark in the sidebar. Update it whenever a change alters what people see or may do.
 - Settings has Profile, Notifications, Preferences, Security, Labels, Templates, SLAs, Statuses, Roles and Integrations. Members, Teams, Reports and Audit Log are pages of their own in the sidebar.
 
-### Known gaps
-- Private teams: `Team.isPrivate` only shows a lock. Access comes from membership and the role's `team.read` scope, for public teams too. The team forms still mention a "View all teams" permission that no longer exists.
-- Issue titles can't be edited in the app, although `updateIssue` accepts them.
+### Team access
+- There are no public or private teams. A team and its projects are visible to its members, its lead, and roles whose `team.read` / `project.read` scope is All.
+- `Team.isPrivate` is left over from the previous version, which still needs the column to start. Nothing reads it; drop it once going back to that version is no longer an option.
 
 ### Issue labels, templates and SLAs
 - Managed at Settings → Issues, each with its own permissions (`issue_label`, `issue_template`, `response_limit`), which only Admin has at first. The actions are in `src/actions/issue-options.ts`.
@@ -263,7 +263,7 @@ The sections above are the original build prompt. The live application has since
 
 ### UI
 - Default theme is light (was dark); the login page is a professional split-screen design (blue gradient brand panel + clean sign-in card), with the old demo-credentials box removed.
-- The issue detail dialog (`?issue=<id>` on a project page) is a wide two-pane modal: breadcrumb header (project › issue id, Delete with confirmation, close), content column (title, description, attachments, Discussion/Activity tabs) and a Properties panel (status, priority, assignees, labels, team, created). Closing — Esc, outside click, ✕ or the breadcrumb — returns to the board and asks first if there are unsaved edits. All dialogs share a translucent scrim (dimmed, lightly blurred, desaturated) so the page stays as context without competing with the dialog.
+- The issue detail dialog (`?issue=<id>` on a project page) is a wide two-pane modal: breadcrumb header (project › issue id, Delete with confirmation, close), content column (title, description and attachments, saved with Save changes, and Discussion/Activity tabs) and a Properties panel (status, priority, assignees, labels, team, created). Closing — Esc, outside click, ✕ or the breadcrumb — returns to the board and asks first if there are unsaved edits. All dialogs share a translucent scrim (dimmed, lightly blurred, desaturated) so the page stays as context without competing with the dialog.
 - Issue cards have a Timeline button (calendar-clock icon, next to the discussion count) that opens a dialog with a summary (current status/priority/assignees, age, time in current status, status-change and comment counts, contributors), a status-journey bar showing time spent in each status, filter tabs (All / Status / Comments / Assignment / Edits) and the full history, oldest first and grouped by day with before→after chips, assignee/label/attachment diffs, quoted comments and relative times: creation, every field change (status, priority, assignees, labels, milestone, cycle, title, description, attachments) and comment events. It loads on demand via `getIssueTimeline` in `src/actions/issues.ts` (checks project access, resolves user/milestone/cycle names). The attachment-count button was removed from cards.
 - Login failures show inline on the login form ("Incorrect email or password", etc.) instead of the raw API response: the form posts with fetch and `Accept: application/json`; without JavaScript the route redirects to `/login?error=<code>`. Messages live in `src/lib/login-errors.ts`.
 - Board issue cards load collapsed to a single line; each card's chevron expands it, and the board toolbar has Expand all / Collapse all. The set of expanded cards is a per-viewer preference in `localStorage` (`taskcraft.expandedIssues`, `src/hooks/use-collapsed-issues.ts`), shared across boards and tabs.

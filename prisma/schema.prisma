@@ -167,6 +167,7 @@ model Team {
   name         String
   identifier   String        @unique
   timezone     String        @default("GMT+6:00 - Bangladesh Standard Time")
+  // Not used any more: only members and roles that view all teams see a team.
   isPrivate    Boolean       @default(false)
   icon         String        @default("Layers")
   color        String        @default("indigo")

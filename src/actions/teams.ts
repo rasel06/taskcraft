@@ -13,7 +13,6 @@ export const createTeam = reportErrors(async function (input: {
   name: string;
   identifier: string;
   timezone: string;
-  isPrivate: boolean;
   icon: string;
   color: string;
   leadId?: string | null;
@@ -45,7 +44,6 @@ export const createTeam = reportErrors(async function (input: {
         name,
         identifier,
         timezone: input.timezone,
-        isPrivate: input.isPrivate,
         icon: input.icon,
         color: input.color,
         leadId,
@@ -76,17 +74,17 @@ export const createTeam = reportErrors(async function (input: {
   return team;
 });
 
-const TEAM_EDITABLE_FIELDS = ["name", "timezone", "isPrivate", "icon", "color", "leadId"] as const;
+const TEAM_EDITABLE_FIELDS = ["name", "timezone", "icon", "color", "leadId"] as const;
 
 export const updateTeam = reportErrors(async function (
   teamId: string,
-  input: { name?: string; timezone?: string; isPrivate?: boolean; icon?: string; color?: string; leadId?: string },
+  input: { name?: string; timezone?: string; icon?: string; color?: string; leadId?: string },
 ) {
   const actor = await authorize({ action: "team.update", teamId });
   input = pickFields(input, TEAM_EDITABLE_FIELDS);
   const before = await prisma.team.findUnique({
     where: { id: teamId },
-    select: { name: true, isPrivate: true, leadId: true, lead: { select: { name: true } } },
+    select: { name: true, leadId: true, lead: { select: { name: true } } },
   });
   if (!before) throw new UserError("Team not found");
 
@@ -103,10 +101,10 @@ export const updateTeam = reportErrors(async function (
       update: {},
     });
   }
-  const describe = (name: string, isPrivate: boolean, lead?: string) => ({ name, visibility: isPrivate ? "private" : "public", lead });
+  const describe = (name: string, lead?: string) => ({ name, lead });
   const changes = changedFields(
-    describe(before.name, before.isPrivate, before.lead?.name),
-    describe(input.name ?? before.name, input.isPrivate ?? before.isPrivate, newLead?.name ?? before.lead?.name),
+    describe(before.name, before.lead?.name),
+    describe(input.name ?? before.name, newLead?.name ?? before.lead?.name),
   );
   const [team] = await prisma.$transaction([
     prisma.team.update({ where: { id: teamId }, data: input }),

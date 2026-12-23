@@ -33,10 +33,10 @@ Members are admin-managed, not self-signup: a workspace admin creates accounts (
 Seeding creates:
 
 - Users: **Alice** (workspace admin), Bob, Carol, Dave — all with password `password123`, which each has to change at first sign-in
-- Teams: **Frontend** (`FRO`, public), **Platform** (`PLT`, private — only Alice & Dave are members)
+- Teams: **Frontend** (`FRO`), **Platform** (`PLT`, only Alice & Dave are members)
 - Projects and issues under each team
 
-Log in as Bob or Carol to see the private-team access control in action: the Platform team is absent from the Teams page and search results, and direct links to it or its project show "Access denied". Log in as Alice or Dave to see it.
+Log in as Bob or Carol to see the team access control in action: the Platform team is absent from the Teams page and search results, and direct links to it or its project show "Access denied". Log in as Alice or Dave to see it.
 
 ## Theming
 

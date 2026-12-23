@@ -6,7 +6,6 @@ import { getAllUsers } from "@/lib/data";
 import { AccessDenied } from "@/components/shared/access-denied";
 import { TeamSettingsForm } from "@/components/team/team-settings-form";
 import { TeamMembersManager } from "@/components/team/team-members-manager";
-import { Lock } from "lucide-react";
 
 export default async function TeamSettingsPage({ params }: { params: Promise<{ teamId: string }> }) {
   const { teamId } = await params;
@@ -34,7 +33,6 @@ export default async function TeamSettingsPage({ params }: { params: Promise<{ t
     <div className="flex flex-1 flex-col overflow-y-auto">
       <header className="flex items-center gap-2 border-b border-border px-5 py-3">
         <h1 className="text-sm font-semibold text-foreground">{team.name}</h1>
-        {team.isPrivate && <Lock className="h-3.5 w-3.5 text-faint-foreground" />}
         <span className="text-sm text-faint-foreground">Settings</span>
       </header>
       {!allowed ? (

@@ -61,7 +61,6 @@ export interface TeamWithProjects {
   identifier: string;
   icon: string;
   color: string;
-  isPrivate: boolean;
   timezone: string;
   projects: (ProjectLite & { canCreateIssue: boolean })[];
   memberIds: string[];

@@ -99,7 +99,7 @@ const cases: Record<string, [Row, (w: World) => Promise<unknown>]> = {
   "delete a comment": [[NOBODY, "A", TEAM, ANYONE], (w) => comments.deleteComment(w.comment)],
 
   "create a team": [ADMIN_ONLY, () =>
-    teams.createTeam({ name: run, identifier: freeIdentifier(), timezone: "UTC", isPrivate: true, icon: "x", color: "x" })],
+    teams.createTeam({ name: run, identifier: freeIdentifier(), timezone: "UTC", icon: "x", color: "x" })],
   "edit a team": [TEAM_UPDATE, (w) => teams.updateTeam(w.team, { name: "new" })],
   "change a team's lead": [TEAM_UPDATE, (w) => teams.updateTeam(w.team, { leadId: ids.target })],
   "add a team member": [TEAM_UPDATE, (w) => teams.addTeamMember(w.team, ids.O)],

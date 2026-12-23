@@ -9,7 +9,7 @@ import { CycleFormDialog } from "@/components/team/cycle-form-dialog";
 import { DeleteCycleDialog } from "@/components/team/delete-cycle-dialog";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/utils";
-import { RefreshCw, Lock, Plus, Pencil } from "lucide-react";
+import { RefreshCw, Plus, Pencil } from "lucide-react";
 import type { CycleOverview, CycleStatus } from "@/lib/types";
 
 const STATUS_ORDER: CycleStatus[] = ["Active", "Upcoming", "Completed"];
@@ -86,7 +86,6 @@ export default async function TeamCyclesPage({ params }: { params: Promise<{ tea
     <div className="flex flex-1 flex-col overflow-hidden">
       <header className="flex items-center gap-2 border-b border-border px-5 py-3">
         <h1 className="text-sm font-semibold text-foreground">{team.name}</h1>
-        {team.isPrivate && <Lock className="h-3.5 w-3.5 text-faint-foreground" />}
         <span className="text-sm text-faint-foreground">Cycles</span>
         {canCreate && (
           <div className="ml-auto">

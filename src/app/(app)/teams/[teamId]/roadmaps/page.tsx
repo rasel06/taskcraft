@@ -5,7 +5,7 @@ import { isAllowed } from "@/lib/policy";
 import { getProjectsOverview, getProjectStatuses } from "@/lib/data";
 import { RoadmapTimeline } from "@/components/project/roadmap-timeline";
 import { AccessDenied } from "@/components/shared/access-denied";
-import { Lock, Map } from "lucide-react";
+import { Map } from "lucide-react";
 
 export default async function TeamRoadmapsPage({ params }: { params: Promise<{ teamId: string }> }) {
   const { teamId } = await params;
@@ -23,7 +23,6 @@ export default async function TeamRoadmapsPage({ params }: { params: Promise<{ t
     <div className="flex flex-1 flex-col overflow-hidden">
       <header className="flex items-center gap-2 border-b border-border px-5 py-3">
         <h1 className="text-sm font-semibold text-foreground">{team.name}</h1>
-        {team.isPrivate && <Lock className="h-3.5 w-3.5 text-faint-foreground" />}
         <span className="text-sm text-faint-foreground">Roadmap</span>
       </header>
       {!allowed ? (

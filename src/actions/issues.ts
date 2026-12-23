@@ -474,6 +474,12 @@ export const updateIssue = reportErrors(async function (
     await resolveIssueStatus(before.projectId, input.status);
   }
 
+  if (input.title !== undefined) {
+    const title = input.title.trim();
+    if (!title) throw new UserError("Issue title is required");
+    input = { ...input, title };
+  }
+
   const { labels, assigneeIds, attachments, dueDate, ...rest } = input;
 
   const alreadyAssigned = new Set(before.assignees.map((a) => a.userId));

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight, Lock, ListTree, RefreshCw, Map, Settings, Circle, UserCheck } from "lucide-react";
+import { ChevronRight, ListTree, RefreshCw, Map, Settings, Circle, UserCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { TeamIconBadge, teamTextClass } from "@/components/shared/team-icon";
 import type { TeamWithProjects } from "@/lib/types";
@@ -72,7 +72,6 @@ export function TeamNavItem({
               <UserCheck className="h-3 w-3 text-primary" />
             </span>
           )}
-          {team.isPrivate && <Lock className="h-3 w-3 text-faint-foreground" />}
         </span>
       </button>
       {open && (

@@ -3,7 +3,6 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Lock, Globe2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -49,7 +48,6 @@ export function CreateTeamDialog({
   const [name, setName] = React.useState(team?.name ?? "");
   const [identifier, setIdentifier] = React.useState(team?.identifier ?? "");
   const [timezone, setTimezone] = React.useState(team?.timezone ?? TIMEZONES[5]);
-  const [isPrivate, setIsPrivate] = React.useState(team?.isPrivate ?? false);
   const [icon, setIcon] = React.useState<string>(team?.icon ?? TEAM_ICONS[0]);
   const [color, setColor] = React.useState<string>(team?.color ?? TEAM_COLORS[8].key);
   const [leadId, setLeadId] = React.useState<string>(team?.lead?.id ?? currentUserId);
@@ -77,7 +75,6 @@ export function CreateTeamDialog({
       setName(team.name);
       setIdentifier(team.identifier);
       setTimezone(team.timezone);
-      setIsPrivate(team.isPrivate);
       setIcon(team.icon);
       setColor(team.color);
       setLeadId(team.lead?.id ?? currentUserId);
@@ -86,7 +83,6 @@ export function CreateTeamDialog({
     }
     resetFields();
     setTimezone(TIMEZONES[5]);
-    setIsPrivate(false);
     setIcon(TEAM_ICONS[0]);
     setColor(TEAM_COLORS[8].key);
     setLeadId(currentUserId);
@@ -100,7 +96,7 @@ export function CreateTeamDialog({
     setPending(true);
     try {
       if (isEdit && team) {
-        await callAction(updateTeam(team.id, { name, timezone, isPrivate, icon, color, leadId }));
+        await callAction(updateTeam(team.id, { name, timezone, icon, color, leadId }));
         toast.success(`Team "${name}" updated`);
         setOpen(false);
         router.refresh();
@@ -110,7 +106,6 @@ export function CreateTeamDialog({
         name,
         identifier,
         timezone,
-        isPrivate,
         icon,
         color,
         leadId,
@@ -324,23 +319,6 @@ export function CreateTeamDialog({
                 </Field>
               )}
             </FormSection>
-
-            <div className="flex items-start justify-between rounded-md border border-input px-3 py-2.5">
-              <div className="flex items-start gap-2">
-                {isPrivate ? (
-                  <Lock className="mt-0.5 h-4 w-4 text-muted-foreground" />
-                ) : (
-                  <Globe2 className="mt-0.5 h-4 w-4 text-muted-foreground" />
-                )}
-                <div>
-                  <div className="text-sm text-foreground">{isPrivate ? "Private team" : "Public team"}</div>
-                  <div className="text-xs text-muted-foreground">
-                    Only members and roles with &quot;View all teams&quot; permission can access this team
-                  </div>
-                </div>
-              </div>
-              <Switch checked={isPrivate} onCheckedChange={setIsPrivate} />
-            </div>
           </div>
 
           <DialogFooter className="shrink-0 flex-wrap justify-end gap-y-2">

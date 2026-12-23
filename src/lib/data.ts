@@ -21,7 +21,7 @@ function issueInclude(currentUserId?: string) {
   return {
     assignees: { select: { user: { select: { id: true, name: true, avatarUrl: true } } } },
     milestone: { select: { name: true } },
-    project: { select: { name: true, team: { select: { identifier: true, isPrivate: true, id: true } } } },
+    project: { select: { name: true, team: { select: { identifier: true, id: true } } } },
     _count: { select: { comments: true } },
     comments: { orderBy: { createdAt: "desc" as const }, take: 1, select: { userId: true, createdAt: true } },
     lastViews: currentUserId ? { where: { userId: currentUserId }, select: { viewedAt: true } } : false,
@@ -41,7 +41,7 @@ type RawIssue = {
   dueDate: Date | null;
   assignees: { user: { id: string; name: string; avatarUrl: string | null } }[];
   milestone: { name: string } | null;
-  project: { name: string; team: { identifier: string; isPrivate: boolean; id: string } };
+  project: { name: string; team: { identifier: string; id: string } };
   _count: { comments: number };
   comments: { userId: string | null; createdAt: Date }[];
   lastViews?: { viewedAt: Date }[] | false;
@@ -254,7 +254,6 @@ export async function getVisibleTeams(user: AuthUser): Promise<TeamWithProjects[
       identifier: team.identifier,
       icon: team.icon,
       color: team.color,
-      isPrivate: team.isPrivate,
       timezone: team.timezone,
       projects: team.projects.map((p) => ({ ...p, canCreateIssue: issueProjectIds.has(p.id) })),
       memberIds: team.members.map((m) => m.userId),

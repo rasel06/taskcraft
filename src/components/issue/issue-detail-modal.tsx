@@ -24,6 +24,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import {
@@ -127,6 +128,7 @@ export function IssueDetailModal({
   const router = useRouter();
   const boardHref = `/projects/${issue.projectId}`;
   const [open, setOpen] = React.useState(true);
+  const [title, setTitle] = React.useState(issue.title);
   const [description, setDescription] = React.useState(issue.description ?? "");
   const [removedUrls, setRemovedUrls] = React.useState<Set<string>>(new Set());
   const {
@@ -148,9 +150,10 @@ export function IssueDetailModal({
     markIssueViewed(issue.id).then(inboxChanged, () => {});
   }, [issue.id]);
 
+  const titleDirty = title.trim() !== issue.title;
   const descriptionDirty = description !== (issue.description ?? "");
   const attachmentsDirty = removedUrls.size > 0 || stagedFiles.length > 0;
-  const dirty = descriptionDirty || attachmentsDirty;
+  const dirty = titleDirty || descriptionDirty || attachmentsDirty;
 
   // Warn before a reload / tab close would drop unsaved edits.
   React.useEffect(() => {
@@ -174,18 +177,24 @@ export function IssueDetailModal({
   }
 
   function discardChanges() {
+    setTitle(issue.title);
     setDescription(issue.description ?? "");
     setRemovedUrls(new Set());
     clearFiles();
   }
 
-  // Description and attachment edits are staged locally and only persisted
+  // Title, description and attachment edits are staged locally and only persisted
   // when the user presses "Save changes".
   async function saveChanges() {
     if (!dirty || saving) return;
+    if (!title.trim()) {
+      toast.error("Issue title is required");
+      return;
+    }
     setSaving(true);
     try {
       const input: Parameters<typeof updateIssue>[1] = {};
+      if (titleDirty) input.title = title;
       if (descriptionDirty) input.description = description;
       if (attachmentsDirty) {
         const uploaded = await uploadStagedFiles(issue.projectId, stagedFiles);
@@ -306,9 +315,26 @@ export function IssueDetailModal({
           <section className="min-w-0 flex-1 md:overflow-y-auto">
             <div className="flex flex-col gap-6 px-6 py-5">
               <div className="flex flex-col gap-1">
-                <DialogTitle className="text-lg font-semibold leading-snug text-foreground">
-                  {issue.title}
-                </DialogTitle>
+                {canEdit ? (
+                  <>
+                    <DialogTitle className="sr-only">{issue.title}</DialogTitle>
+                    <Input
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.nativeEvent.isComposing) saveChanges();
+                      }}
+                      disabled={saving}
+                      aria-label="Issue title"
+                      placeholder="Issue title"
+                      className="-ml-2 h-auto border-transparent bg-transparent px-2 py-1 text-xl font-semibold leading-snug hover:border-input"
+                    />
+                  </>
+                ) : (
+                  <DialogTitle className="text-lg font-semibold leading-snug text-foreground">
+                    {issue.title}
+                  </DialogTitle>
+                )}
                 <p className="text-xs text-faint-foreground">
                   Created {formatDate(issue.createdAt)}
                 </p>

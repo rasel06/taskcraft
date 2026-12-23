@@ -118,7 +118,7 @@ test("every server action refuses signed-out users and roles without grants", as
     createProject: [{ name: "x", teamId, leadId: ids.lead, memberIds: [], priority: "High", isDraft: true, milestones: [] }],
     updateProject: [projectId, { status: "Active" }], updateProjectStatus: [projectId, "Active"], publishProject: [projectId], deleteProject: [projectId],
     addProjectMember: [projectId, ids.member], removeProjectMember: [projectId, ids.member],
-    createTeam: [{ name: "x", identifier: "XX", timezone: "x", isPrivate: false, icon: "x", color: "x" }],
+    createTeam: [{ name: "x", identifier: "XX", timezone: "x", icon: "x", color: "x" }],
     updateTeam: [teamId, { name: "x" }], addTeamMember: [teamId, ids.outsider], removeTeamMember: [teamId, ids.member],
     createIssue: [{ title: "x", projectId, status: "", priority: "High" }], updateIssue: [issue.id, { title: "y" }], deleteIssue: [issue.id],
     uploadIssueAttachment: [projectId, new FormData()], getIssueTimeline: [issue.id],
@@ -308,4 +308,17 @@ test("deleting an issue or a comment removes every file that went with it", asyn
 
   await issues.deleteIssue(issue.id);
   assert.equal(await existing(rest), 0);
+});
+
+test("an issue can be renamed, but not left without a title", async () => {
+  await prisma.issueStatus.create({ data: { projectId, name: "Todo", isDefault: true } });
+  signIn(ids.lead);
+  const { id } = await issues.createIssue({ title: "Old name", status: "", priority: "High", projectId });
+  await issues.updateIssue(id, { title: "  New name " });
+  await assert.rejects(issues.updateIssue(id, { title: "   " }), /title is required/);
+  signIn(ids.member);
+  await assert.rejects(issues.updateIssue(id, { title: "Not mine" }), DENIED);
+  assert.equal((await prisma.issue.findUniqueOrThrow({ where: { id } })).title, "New name");
+  const [change] = await prisma.issueActivity.findMany({ where: { issueId: id, field: "title" } });
+  assert.deepEqual([change.fromValue, change.toValue], ["Old name", "New name"]);
 });
