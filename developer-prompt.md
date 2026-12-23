@@ -179,6 +179,7 @@ The sections above are the original build prompt. The live application has since
 - `src/lib/policy.ts` turns grants into Prisma filters used for both lists and single-record checks. `authorize()` in `src/lib/auth.ts` is the Server Action guard. Missing or unknown grants deny.
 - Nothing calls `authorize()` yet: the older permission keys in `src/lib/permissions.ts` still decide access until roles are given grants.
 - `npm test` covers every action, scope and relationship.
+- `npm run db:backfill` (dry run) reports how existing roles, users and projects will change and writes `backfill-plan.json` for review; `npm run db:backfill -- --apply backfill-plan.json` writes only what the reviewed plan says. Old permission keys are kept.
 
 ### Project statuses (database driven)
 - Project statuses live in a `ProjectStatus` table (name, hex color, category, position, isDefault) instead of a hardcoded list. The table is seeded with Backlog / Planned / Active / Completed / Cancelled the first time it is read while empty.
