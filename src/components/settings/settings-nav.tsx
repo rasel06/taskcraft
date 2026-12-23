@@ -28,7 +28,6 @@ const SECTIONS = [
       { href: "/settings/projects/labels", label: "Labels" },
       { href: "/settings/projects/templates", label: "Templates" },
       { href: "/settings/projects/statuses", label: "Statuses" },
-      { href: "/settings/projects/updates", label: "Updates" },
     ],
   },
   {
