@@ -44,6 +44,10 @@ Light/dark/system theme via `next-themes`, toggle in the sidebar footer and in *
 - `npm run db:seed` — re-run seeding (no-ops if users already exist)
 - `npm run db:studio` — Prisma Studio to browse the database
 
+## Releasing
+
+The CRUD permissions release needs the database prepared before the new version starts: follow [docs/release-permissions.md](docs/release-permissions.md).
+
 ## Notes
 
 - Settings pages under Personal/Issues/Projects (labels, templates, SLAs, notifications, etc.) are UI-only and persist to `localStorage` in your browser — there's no corresponding database model for them per the schema this app implements (User, Session, Team, Project, Milestone, Issue, TeamMember, ProjectMember). Profile, Members, Teams, and Security settings are real and backed by Postgres.
