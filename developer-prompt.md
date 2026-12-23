@@ -182,7 +182,7 @@ The sections above are the original build prompt. The live application has since
 - Buttons and fields are shown from flags the server works out with the same policy filters (`canEdit`, `canDelete`, `canCreateIssue`, `statusAccess()` and so on). They are a convenience only; the Server Actions decide.
 - Older permission keys (such as `manage_teams`) no longer decide access; they stay in the `permissions` column so the previous app version can be restored. Run the backfill before deploying this version, or nobody has access.
 - Assignees must be in the project's team, and an issue's milestone and cycle must belong to its project and team. Someone who can manage members and roles must always remain.
-- `npm test` covers every action, scope and relationship, and fails when a new Server Action has no permission check.
+- `npm test` covers every action, scope and relationship, and fails when a new Server Action has no permission check. `tests/matrix.test.ts` calls the real Server Actions as each preset role and each kind of person, against a table written out by hand; update that table when the agreed rules change.
 - `npm run db:backfill` (dry run) reports how existing roles, users and projects will change and writes `backfill-plan.json` for review; `npm run db:backfill -- --apply backfill-plan.json` writes only what the reviewed plan says. Old permission keys are kept.
 
 ### Project statuses (database driven)

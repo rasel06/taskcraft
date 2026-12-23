@@ -1,13 +1,20 @@
 // Resolves the "@/..." alias and points Prisma at the test database, so tests
 // can never write to the development or production data.
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { registerHooks } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith("_test")) {
   throw new Error('Set TEST_DATABASE_URL in .env to a database whose name ends in "_test"');
 }
 process.env.DATABASE_URL = url;
+
+// Uploads made by tests go to a folder of their own.
+const uploads = mkdtempSync(join(tmpdir(), "taskcraft-test-"));
+process.env.UPLOAD_DIR = uploads;
+process.on("exit", () => rmSync(uploads, { recursive: true, force: true }));
 
 // Never notify real people from a test run.
 delete process.env.TELEGRAM_BOT_TOKEN;
