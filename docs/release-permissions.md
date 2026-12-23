@@ -1,6 +1,6 @@
 # Release checklist: CRUD permissions, login safety, due dates, Inbox and issue settings
 
-For whoever releases the `main` branch to production. It includes the permissions, login safety, due dates, Inbox and settings pages work, up to commit `89809ac` or later.
+For whoever releases the `main` branch to production. It includes the permissions, login safety, due dates, Inbox, settings pages, draft projects, search and issue title work: commit `2534e70` or later.
 
 The new version ignores the old permission keys, so the database has to be prepared **before** the new app starts. The preparation only adds data, and the current app keeps working while you do it. People are only interrupted during step 6.
 
@@ -14,6 +14,7 @@ Every command for the database, uploads, images and rollback was rehearsed on a 
 ## Before release day
 
 - [ ] The branch is reviewed and `npm test` passes on it.
+- [ ] The team knows that draft projects become private: only the creator, the lead, the project's members and roles that see everything can still open one. Publishing it, or adding people to it, opens it up again.
 - [ ] A clean checkout of the branch is used for building. A working folder can hold files that shouldn't end up in an image, such as `backfill-plan.json`, which lists staff names.
 - [ ] Two images are built and available on the server: the app, and a "tools" image that also has the Prisma command line. Use a new tag; don't overwrite `v1`.
 

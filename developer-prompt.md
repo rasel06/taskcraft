@@ -163,6 +163,12 @@ The sections above are the original build prompt. The live application has since
 - The user manual is `public/docs/user-manual.html`, opened from the question mark in the sidebar. Update it whenever a change alters what people see or may do.
 - Settings has Profile, Notifications, Preferences, Security, Labels, Templates, SLAs, Statuses, Roles and Integrations. Members, Teams, Reports and Audit Log are pages of their own in the sidebar.
 
+### Planned next
+Nothing here is built yet. Each part starts only when it is asked for, and comes after the production release if possible.
+- Step 5: bulk edits (status, priority, assignee, labels and due date for several issues), saved filters on boards, and subtasks with "blocked by". Saved filters and subtasks need new tables or columns.
+- Step 6: better reports, exports and a dashboard.
+- With the release: an uploads volume, regular backups, versioned migrations and database indexes.
+
 ### Team access
 - There are no public or private teams. A team and its projects are visible to its members, its lead, and roles whose `team.read` / `project.read` scope is All.
 - `Team.isPrivate` is left over from the previous version, which still needs the column to start. Nothing reads it; drop it once going back to that version is no longer an option.
