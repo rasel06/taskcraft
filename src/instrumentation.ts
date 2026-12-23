@@ -1,4 +1,4 @@
-// Runs once when the server starts. Reminders are for production only, so a
+// Runs once when the server starts. Reminders run in production only, so a
 // development copy of the data never messages real people on a schedule.
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs" && process.env.NODE_ENV === "production") {

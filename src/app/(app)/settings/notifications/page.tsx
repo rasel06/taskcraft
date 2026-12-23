@@ -1,26 +1,20 @@
-import { LocalToggleList } from "@/components/settings/local-toggle-list";
+import { NotificationPreferences } from "@/components/settings/notification-preferences";
 import { TelegramConnectCard } from "@/components/settings/telegram-connect-card";
 import { SlackConnectCard } from "@/components/settings/slack-connect-card";
 import { getCurrentUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { isTelegramConfigured } from "@/lib/notify/telegram";
 import { isSlackConfigured } from "@/lib/notify/slack";
 
 export default async function NotificationsPage() {
   const user = await getCurrentUser();
+  const mutes = user ? await prisma.notificationMute.findMany({ where: { userId: user.id }, select: { channel: true, kind: true } }) : [];
 
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-4">
         <h1 className="text-sm font-semibold text-foreground">Notifications</h1>
-        <LocalToggleList
-          storageKey="taskcraft.notifications"
-          items={[
-            { key: "assigned", label: "Issue assigned to you", description: "Notify when you're set as assignee", defaultOn: true },
-            { key: "mentions", label: "Mentions", description: "Notify when someone mentions you" },
-            { key: "statusChanges", label: "Status changes", description: "Notify on status changes for issues you follow" },
-            { key: "digest", label: "Weekly digest", description: "A summary email every Monday" },
-          ]}
-        />
+        <NotificationPreferences muted={mutes.map((m) => `${m.channel}:${m.kind}`)} chat={isTelegramConfigured() || isSlackConfigured()} />
       </div>
 
       <div className="flex flex-col gap-3">

@@ -158,6 +158,14 @@ Begin by generating the Prisma Database Schema, database seeding script (populat
 
 The sections above are the original build prompt. The live application has since grown past it. This section documents what actually exists today, so this file stays a trustworthy reference rather than a stale spec.
 
+### Inbox
+- Every notification goes to the Inbox (`Notification`, one row per person) and, where connected, to chat. All of it passes through `dispatchNotification()` in `src/lib/notify/index.ts`; callers say what each person's Inbox reads.
+- Five kinds (`src/lib/notify/kinds.ts`): assigned to you, your issues, comments and replies, projects and teams, due dates. Settings → Notifications has a switch for each, separately for Inbox and chat. Everything is on unless a `NotificationMute` row turns it off. Slack channel posts are not affected, only mentions.
+- The Inbox reaches a few people chat doesn't: the issue's creator, and for comments its assignees and everyone in the thread. Chat only gets replies, for whoever is replied to.
+- What you did yourself is listed under All, already read. Your own comments aren't listed.
+- Opening an issue marks its entries as read. Entries disappear with their issue, comment or project, and are hidden while the person can't open the project.
+- The sidebar shows the unread count and refreshes it every minute, when moving between pages and when returning to the tab (`/api/inbox/unread`).
+
 ### Notifications (Telegram + Slack)
 - Per-user Telegram linking: a member generates a one-time code in Settings → Notifications, sends `/start <code>` to the workspace bot (long-polled by `scripts/telegram-bot.js`, run via `npm run telegram:bot`), which links their `telegramChatId`.
 - Slack: a single workspace Incoming Webhook (`SLACK_WEBHOOK_URL`) posts to one channel. Members can optionally link their own Slack member ID (`slackUserId`) in Settings → Notifications to get `@mentioned` in that channel's messages instead of just seeing an unaddressed broadcast.
@@ -171,7 +179,7 @@ The sections above are the original build prompt. The live application has since
 - Whoever may edit an issue may set, change or remove its due date. Past dates are allowed. Changes show in the issue's history.
 - An open issue is "overdue" after its day and "due soon" from three days before. Issues in a completed or cancelled status are neither.
 - Boards and lists show the date as a badge, can be ordered by due date (issues without one last) and filtered by Overdue, Due soon and No due date. Collapsed cards only show dates that need attention.
-- Reminders (`src/lib/notify/due-reminders.ts`) are started by `src/instrumentation.ts`, in production only. Every 10 minutes between 9:00 and 18:00 Dhaka time, the server looks for people who linked Telegram and weren't reminded today, and sends each one message with their issues that are overdue, or due today or tomorrow. Issues in projects they can't open any more are left out.
+- Reminders (`src/lib/notify/due-reminders.ts`) are started by `src/instrumentation.ts`, in production only. Every 10 minutes between 9:00 and 18:00 Dhaka time, the server looks for people who weren't reminded today and have issues that are overdue, or due today or tomorrow. Each gets one Inbox entry with the counts, replacing yesterday's if unread, and one Telegram message listing the issues if they linked it. Issues in projects they can't open any more are left out.
 - `User.dueRemindedOn` is set before sending, so several servers never send the same reminder twice. It is put back when Telegram can't be reached, so the next check tries again.
 
 ### Login safety and audit log

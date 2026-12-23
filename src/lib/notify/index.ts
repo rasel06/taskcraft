@@ -2,6 +2,7 @@ import { sendTelegramMessage } from "@/lib/notify/telegram";
 import { sendSlackMessage } from "@/lib/notify/slack";
 import { logNotification } from "@/lib/notify/log";
 import type { NotifiableUser } from "@/lib/notify/recipients";
+import { addToInbox, getMutes, type InboxEntry } from "@/lib/notify/inbox";
 
 export { projectRecipients, issueRecipients, teamRecipients, singleRecipient } from "@/lib/notify/recipients";
 export type { NotifiableUser } from "@/lib/notify/recipients";
@@ -20,12 +21,20 @@ export interface NotifyMessage {
 export interface NotifyContext {
   event: string;
   issueId?: string;
+  commentId?: string;
   projectId?: string;
+  actorId: string | null;
+  // What each person's Inbox says. Its kind also decides which switch in their
+  // notification settings applies, for the Inbox and for chat.
+  inbox: (userId: string) => InboxEntry;
+  // People who only get it in their Inbox.
+  inboxOnly?: (string | null | undefined)[];
 }
 
-// Fire-and-forget dispatch to whichever channels are configured. Never
+// Writes to everyone's Inbox, then sends to whichever chat channels are
+// configured, leaving out what people turned off. Never
 // throws - a Telegram/Slack outage must never fail the DB write that
-// triggered the notification. Every attempt (per channel, per recipient)
+// triggered the notification. Every chat attempt (per channel, per recipient)
 // is written to NotificationLog for audit, regardless of outcome.
 export async function dispatchNotification(
   recipients: NotifiableUser[],
@@ -33,6 +42,20 @@ export async function dispatchNotification(
   context: NotifyContext,
   options?: { skipSlack?: boolean; slackMentionOnly?: boolean },
 ) {
+  const inboxIds = [...new Set([...recipients.map((u) => u.id), ...(context.inboxOnly ?? [])])].filter((id): id is string => Boolean(id));
+  let mutes: Awaited<ReturnType<typeof getMutes>>;
+  try {
+    mutes = await getMutes(inboxIds);
+    await addToInbox(
+      inboxIds.map((userId) => ({ userId, ...context.inbox(userId) })).filter((entry) => !mutes(entry.userId, "inbox", entry.kind)),
+      context,
+    );
+  } catch (err) {
+    console.error("[notify] inbox failed:", err);
+    mutes ??= () => false;
+  }
+  recipients = recipients.filter((user) => !mutes(user.id, "chat", context.inbox(user.id).kind));
+
   const jobs: Promise<unknown>[] = [];
   const base = { event: context.event, issueId: context.issueId ?? null, projectId: context.projectId ?? null, message: message.tg, color: message.color };
 

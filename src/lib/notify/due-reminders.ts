@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { getClosedIssueStatusLookup } from "@/lib/data";
 import { addDays, dueLabel, fromDay, hourOfDay, toDay, today } from "@/lib/due-dates";
 import { appUrl } from "@/lib/notify";
+import { addToInbox, getMutes } from "@/lib/notify/inbox";
 import { logNotification } from "@/lib/notify/log";
 import { escapeHtml } from "@/lib/notify/render";
 import { isTelegramConfigured, sendTelegramMessage, TelegramError } from "@/lib/notify/telegram";
@@ -41,17 +42,36 @@ function reminderText(issues: Awaited<ReturnType<typeof dueIssues>>, day: string
   return `⏰ <b>Due date reminder</b>\n\n${lines.join("\n\n")}`;
 }
 
-// Sends everyone who has linked Telegram at most one message a day. Safe to call
-// as often as you like, also from several servers at once.
+// One entry that counts what is due; My Issues has the details. It replaces an
+// older one that wasn't read, so they don't pile up.
+async function remindInInbox(userId: string, issues: Awaited<ReturnType<typeof dueIssues>>, day: string, now: Date) {
+  const mine = { userId, kind: "due" };
+  const midnight = new Date(`${day}T00:00:00+06:00`);
+  // Already there when Telegram failed earlier today and this is another try.
+  if ((await prisma.notification.count({ where: { ...mine, createdAt: { gte: midnight } } })) > 0) return;
+
+  const count = (label: string, from: string, to: string) => {
+    const n = issues.filter((i) => toDay(i.dueDate)! >= from && toDay(i.dueDate)! <= to).length;
+    return n > 0 ? `${n} ${label}` : null;
+  };
+  const parts = [count("overdue", "", addDays(day, -1)), count("due today", day, day), count("due tomorrow", addDays(day, 1), addDays(day, 1))];
+  await prisma.notification.deleteMany({ where: { ...mine, readAt: null } });
+  await addToInbox([
+    { userId, kind: "due", text: "", subject: "Due date reminder", body: parts.filter(Boolean).join(" · "), href: "/my-issues", createdAt: now },
+  ]);
+}
+
+// Reminds everyone at most once a day, in their Inbox and on Telegram. Safe to call
+// as often as you like, also from several servers at once. Returns how many Telegram messages were sent.
 export async function sendDueReminders(now = new Date()): Promise<number> {
   const hour = hourOfDay(now);
-  if (!isTelegramConfigured() || hour < FROM_HOUR || hour >= UNTIL_HOUR) return 0;
+  if (hour < FROM_HOUR || hour >= UNTIL_HOUR) return 0;
 
   const day = today(now);
   const notYet = { OR: [{ dueRemindedOn: null }, { dueRemindedOn: { lt: fromDay(day) } }] };
   const users = await prisma.user.findMany({
-    where: { notifyTelegram: true, telegramChatId: { not: null }, ...notYet },
-    select: { id: true, telegramChatId: true, dueRemindedOn: true, role: { select: { permissions: true } } },
+    where: notYet,
+    select: { id: true, telegramChatId: true, notifyTelegram: true, dueRemindedOn: true, role: { select: { permissions: true } } },
   });
 
   let sent = 0;
@@ -63,10 +83,13 @@ export async function sendDueReminders(now = new Date()): Promise<number> {
     try {
       const issues = await dueIssues(user, day);
       if (issues.length === 0) continue;
+      const muted = await getMutes([user.id]);
+      if (!muted(user.id, "inbox", "due")) await remindInInbox(user.id, issues, day, now);
+      if (!isTelegramConfigured() || !user.notifyTelegram || !user.telegramChatId || muted(user.id, "chat", "due")) continue;
       const message = reminderText(issues, day);
       const log = { channel: "telegram" as const, event: "due_reminder", message, target: user.telegramChatId, recipientId: user.id };
       try {
-        await sendTelegramMessage(user.telegramChatId!, message);
+        await sendTelegramMessage(user.telegramChatId, message);
       } catch (err) {
         // Telegram refused this message, for example because they blocked the bot.
         if (err instanceof TelegramError && err.permanent) {

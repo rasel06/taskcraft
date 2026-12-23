@@ -322,6 +322,16 @@ export const createIssue = reportErrors(async function (input: CreateIssueInput)
         event: "issue_created",
         issueId: issue.id,
         projectId: project.id,
+        actorId: user.id,
+        inbox: (userId) => {
+          const assigned = assigneeIds.includes(userId) && userId !== user.id;
+          return {
+            kind: assigned ? "assigned" : userId === user.id ? "issue" : "project",
+            text: assigned ? "assigned you to the new issue" : "created",
+            subject: `${issue.id} ${issue.title}`,
+            href: `/projects/${project.id}?issue=${encodeURIComponent(issue.id)}`,
+          };
+        },
       },
     );
   }
@@ -675,6 +685,22 @@ export const updateIssue = reportErrors(async function (
           issueId: issue.id,
 
           projectId: issue.projectId,
+
+          actorId: user?.id ?? null,
+
+          inboxOnly: [issue.creatorId],
+
+          inbox: (userId) => {
+            const isAssignee = finalAssigneeIds.includes(userId);
+            const assigned = isAssignee && !alreadyAssigned.has(userId) && userId !== user?.id;
+            return {
+              kind: assigned ? "assigned" : isAssignee || userId === issue.creatorId ? "issue" : "project",
+              text: assigned ? "assigned you to" : "updated",
+              subject: `${issue.id} ${issue.title}`,
+              body: assigned ? null : changeText.plain,
+              href: `/projects/${issue.projectId}?issue=${encodeURIComponent(issue.id)}`,
+            };
+          },
         },
       );
     }

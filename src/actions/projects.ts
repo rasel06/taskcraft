@@ -129,7 +129,17 @@ export const createProject = reportErrors(async function (input: CreateProjectIn
     await dispatchNotification(
       recipients,
       projectCreatedMessage({ projectName: project.name, actorName: actor.name, url: appUrl(`/projects/${project.id}`) }),
-      { event: "project_created", projectId: project.id },
+      {
+        event: "project_created",
+        projectId: project.id,
+        actorId: actor.id,
+        inbox: (userId) => ({
+          kind: "project",
+          text: userId === actor.id ? "created the project" : userId === project.leadId ? "made you the lead of the new project" : "added you to the new project",
+          subject: project.name,
+          href: `/projects/${project.id}`,
+        }),
+      },
     );
   }
 
@@ -155,7 +165,12 @@ export const updateProjectStatus = reportErrors(async function (projectId: strin
           to: status,
           url: appUrl(`/projects/${projectId}`),
         }),
-        { event: "project_status_changed", projectId },
+        {
+          event: "project_status_changed",
+          projectId,
+          actorId: actor.id,
+          inbox: () => ({ kind: "project", text: "updated the project", subject: project.name, body: `Status: ${before.status} → ${status}`, href: `/projects/${projectId}` }),
+        },
       );
     }
   }
@@ -253,7 +268,12 @@ export const updateProject = reportErrors(async function (
           changeText,
           url: appUrl(`/projects/${projectId}`),
         }),
-        { event: "project_updated", projectId },
+        {
+          event: "project_updated",
+          projectId,
+          actorId: actor.id,
+          inbox: () => ({ kind: "project", text: "updated the project", subject: project.name, body: changeText.plain, href: `/projects/${projectId}` }),
+        },
       );
     }
   }
@@ -287,7 +307,17 @@ export const addProjectMember = reportErrors(async function (projectId: string, 
           actorName: actor.name,
           url: appUrl(`/projects/${projectId}/settings`),
         }),
-        { event: "project_member_added", projectId },
+        {
+          event: "project_member_added",
+          projectId,
+          actorId: actor.id,
+          inbox: (id) => ({
+            kind: "project",
+            text: `added ${id === userId ? "you" : (addedUser?.name ?? "someone")} to the project`,
+            subject: project.name,
+            href: `/projects/${projectId}`,
+          }),
+        },
       );
     }
   }
@@ -316,7 +346,17 @@ export const removeProjectMember = reportErrors(async function (projectId: strin
         actorName: actor.name,
         url: appUrl(`/projects/${projectId}/settings`),
       }),
-      { event: "project_member_removed", projectId },
+      {
+        event: "project_member_removed",
+        projectId,
+        actorId: actor.id,
+        inbox: (id) => ({
+          kind: "project",
+          text: `removed ${id === userId ? "you" : (removedUser?.name ?? "a member")} from the project`,
+          subject: project.name,
+          href: `/projects/${projectId}`,
+        }),
+      },
     );
   }
 });

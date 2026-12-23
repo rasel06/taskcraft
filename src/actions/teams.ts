@@ -126,7 +126,16 @@ export const updateTeam = reportErrors(async function (
           actorName: actor.name,
           url: appUrl(`/teams/${teamId}/settings`),
         }),
-        { event: "team_lead_changed" },
+        {
+          event: "team_lead_changed",
+          actorId: actor.id,
+          inbox: (userId) => ({
+            kind: "project",
+            text: userId === input.leadId ? "made you the lead of" : `made ${newLead?.name ?? "someone"} the lead of`,
+            subject: team.name,
+            href: `/teams/${teamId}/issues`,
+          }),
+        },
       );
     }
   }
@@ -164,7 +173,16 @@ export const addTeamMember = reportErrors(async function (teamId: string, userId
           actorName: actor.name,
           url: appUrl(`/teams/${teamId}/settings`),
         }),
-        { event: "team_member_added" },
+        {
+          event: "team_member_added",
+          actorId: actor.id,
+          inbox: (id) => ({
+            kind: "project",
+            text: `added ${id === userId ? "you" : (addedUser?.name ?? "someone")} to the team`,
+            subject: team.name,
+            href: `/teams/${teamId}/issues`,
+          }),
+        },
       );
     }
   }
@@ -207,7 +225,16 @@ export const removeTeamMember = reportErrors(async function (teamId: string, use
         actorName: actor.name,
         url: appUrl(`/teams/${teamId}/settings`),
       }),
-      { event: "team_member_removed" },
+      {
+        event: "team_member_removed",
+        actorId: actor.id,
+        inbox: (id) => ({
+          kind: "project",
+          text: `removed ${id === userId ? "you" : (removed?.user.name ?? "a member")} from the team`,
+          subject: team.name,
+          href: id === userId ? null : `/teams/${teamId}/issues`,
+        }),
+      },
     );
   }
 });

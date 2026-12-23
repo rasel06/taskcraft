@@ -157,23 +157,41 @@ export const addComment = reportErrors(async function (
 
   revalidatePath("/", "layout");
 
-  if (resolvedParentId && parent?.user && parent.user.id !== user.id) {
-    const owner = await singleRecipient(parent.user.id);
-    if (owner) {
-      await dispatchNotification(
-        [owner],
-        commentReplyMessage({
-          actorName: user.name,
-          issueId,
-          snippet: snippet(text || "[attachment]"),
-          url: appUrl(
-            `/projects/${projectId}?issue=${issueId}&view=discussion`,
-          ),
+  const [issue, thread, owner] = await Promise.all([
+    prisma.issue.findUnique({ where: { id: issueId }, select: { title: true, creatorId: true, assignees: { select: { userId: true } } } }),
+    resolvedParentId
+      ? prisma.issueComment.findMany({ where: { parentId: resolvedParentId }, distinct: ["userId"], select: { userId: true } })
+      : [],
+    // In chat, a reply only goes to whoever it answers.
+    singleRecipient(parent?.user?.id !== user.id ? parent?.user?.id : null),
+  ]);
+  if (issue) {
+    await dispatchNotification(
+      owner ? [owner] : [],
+      commentReplyMessage({
+        actorName: user.name,
+        issueId,
+        snippet: snippet(text || "[attachment]"),
+        url: appUrl(`/projects/${projectId}?issue=${issueId}&view=discussion`),
+      }),
+      {
+        event: "comment_reply",
+        issueId,
+        commentId: comment.id,
+        projectId,
+        actorId: user.id,
+        // Never to the person who wrote it.
+        inboxOnly: [issue.creatorId, ...issue.assignees.map((a) => a.userId), ...thread.map((c) => c.userId)].filter((id) => id !== user.id),
+        inbox: (userId) => ({
+          kind: "comment",
+          text: userId === owner?.id ? "replied to you on" : resolvedParentId ? "replied on" : "commented on",
+          subject: `${issueId} ${issue.title}`,
+          body: snippet(text || "[attachment]"),
+          href: `/projects/${projectId}?issue=${encodeURIComponent(issueId)}&view=discussion`,
         }),
-        { event: "comment_reply", issueId, projectId },
-        { slackMentionOnly: true },
-      );
-    }
+      },
+      { slackMentionOnly: true },
+    );
   }
 
   return comment;
@@ -275,4 +293,6 @@ export async function markIssueViewed(issueId: string) {
     create: { issueId, userId: user.id },
     update: { viewedAt: new Date() },
   });
+  // Seeing the issue also settles what the Inbox says about it.
+  await prisma.notification.updateMany({ where: { userId: user.id, issueId, readAt: null }, data: { readAt: new Date() } });
 }

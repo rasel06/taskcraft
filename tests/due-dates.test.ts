@@ -58,7 +58,8 @@ before(async () => {
 beforeEach(async () => {
   answer = ok;
   await prisma.issue.deleteMany({ where: { project: ours } });
-  await prisma.user.updateMany({ where: { id: { in: [ids.ann, ids.bob] } }, data: { dueRemindedOn: null } });
+  await prisma.user.updateMany({ where: ours, data: { dueRemindedOn: null } });
+  await prisma.notification.deleteMany({ where: { user: ours } });
   await prisma.teamMember.upsert({ where: { teamId_userId: { teamId: ids.team, userId: ids.ann } }, create: { userId: ids.ann, teamId: ids.team }, update: {} });
   await signIn(ids.bob);
   sent = [];
@@ -202,4 +203,25 @@ test("an outage is retried, a refusal is not", async () => {
   answer = ok;
   assert.equal((await remind(minutesLater(10))).length, 0);
   assert.equal(await prisma.notificationLog.count({ where: { recipientId: ids.ann, event: "due_reminder", status: "failed" } }), 1);
+});
+
+// Lives here because reminders cover everyone in the database: another test file
+// running them at the same time would get in the way.
+test("the Inbox gets one entry a day, replacing the unread one, also without Telegram", async () => {
+  for (const day of ["2031-03-01", "2031-03-02", DAY, "2031-03-11", "2031-03-12"]) await create(day, { assigneeIds: [ids.ann, ids.viewer] });
+  const due = async (id: string) => (await prisma.notification.findMany({ where: { userId: id, kind: "due" } })).map((n) => n.body);
+
+  answer = () => new Response("busy", { status: 429 });
+  await remind();
+  answer = ok;
+  assert.equal((await remind(minutesLater(10))).length, 1);
+  assert.deepEqual([await due(ids.viewer), await due(ids.ann)], [["2 overdue · 1 due today · 1 due tomorrow"], ["2 overdue · 1 due today · 1 due tomorrow"]]);
+
+  await remind(minutesLater(24 * 60));
+  assert.deepEqual(await due(ids.viewer), ["3 overdue · 1 due today · 1 due tomorrow"]);
+
+  await prisma.notification.deleteMany({ where: { user: ours } });
+  await prisma.notificationMute.createMany({ data: [{ userId: ids.viewer, channel: "inbox", kind: "due" }, { userId: ids.ann, channel: "chat", kind: "due" }] });
+  assert.equal((await remind(minutesLater(48 * 60))).length, 0);
+  assert.deepEqual([(await due(ids.viewer)).length, (await due(ids.ann)).length], [0, 1]);
 });

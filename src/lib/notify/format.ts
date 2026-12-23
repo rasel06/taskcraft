@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { formatDay } from "@/lib/due-dates";
-import { boldTg, boldSlack, statusBadge, priorityBadge } from "@/lib/notify/render";
+import { boldTg, boldSlack, escapeHtml, escapeMrkdwn, statusBadge, priorityBadge } from "@/lib/notify/render";
 
 export interface FieldChange {
   field: string;
@@ -11,6 +11,23 @@ export interface FieldChange {
 export interface ChangeText {
   tg: string;
   slack: string;
+  plain: string;
+}
+
+// Without from and to, the line only says that the field was updated.
+type Line = { label: string; from?: string; to?: string; badge?: (value: string) => string };
+
+function render(lines: Line[]): ChangeText {
+  const write = (bold: (s: string) => string, escape: (s: string) => string, badges: boolean) =>
+    lines
+      .map(({ label, from, to, badge }) => {
+        if (from === undefined || to === undefined) return `${bold(label)} updated`;
+        const show = badges && badge ? badge : (value: string) => value;
+        return `${bold(label)}: ${escape(show(from))} → ${bold(show(to))}`;
+      })
+      .join("\n");
+  const same = (value: string) => value;
+  return { tg: write(boldTg, escapeHtml, true), slack: write(boldSlack, escapeMrkdwn, true), plain: write(same, same, false) };
 }
 
 const ISSUE_FIELD_LABELS: Record<string, string> = {
@@ -58,60 +75,42 @@ export async function formatIssueChanges(changes: FieldChange[]): Promise<Change
     .flatMap((c) => [...splitIds(c.from), ...splitIds(c.to)]);
   const names = await resolveUserNames(userIds);
 
-  const lines = changes.map((c) => {
-    const label = ISSUE_FIELD_LABELS[c.field] ?? c.field;
+  return render(
+    changes.map((c) => {
+      const label = ISSUE_FIELD_LABELS[c.field] ?? c.field;
+      const line = { label, from: c.from ?? "—", to: c.to ?? "—" };
 
-    if (c.field === "assignees") {
-      const toNames = (id: string) => names.get(id) ?? "Unknown";
-      const from = splitIds(c.from).map(toNames).join(", ") || "Unassigned";
-      const to = splitIds(c.to).map(toNames).join(", ") || "Unassigned";
-      return { tg: `${boldTg(label)}: ${from} → ${boldTg(to)}`, slack: `${boldSlack(label)}: ${from} → ${boldSlack(to)}` };
-    }
-    if (c.field === "status") {
-      return { tg: `${boldTg(label)}: ${statusBadge(c.from ?? "—")} → ${boldTg(statusBadge(c.to ?? "—"))}`, slack: `${boldSlack(label)}: ${statusBadge(c.from ?? "—")} → ${boldSlack(statusBadge(c.to ?? "—"))}` };
-    }
-    if (c.field === "priority") {
-      return { tg: `${boldTg(label)}: ${priorityBadge(c.from ?? "—")} → ${boldTg(priorityBadge(c.to ?? "—"))}`, slack: `${boldSlack(label)}: ${priorityBadge(c.from ?? "—")} → ${boldSlack(priorityBadge(c.to ?? "—"))}` };
-    }
-    if (c.field === "dueDate") {
-      const [from, to] = [c.from, c.to].map((day) => (day ? formatDay(day) : "—"));
-      return { tg: `${boldTg(label)}: ${from} → ${boldTg(to)}`, slack: `${boldSlack(label)}: ${from} → ${boldSlack(to)}` };
-    }
-    if (c.field === "description") {
-      return { tg: `${boldTg(label)} updated`, slack: `${boldSlack(label)} updated` };
-    }
-    return { tg: `${boldTg(label)}: ${c.from ?? "—"} → ${boldTg(c.to ?? "—")}`, slack: `${boldSlack(label)}: ${c.from ?? "—"} → ${boldSlack(c.to ?? "—")}` };
-  });
-
-  return { tg: lines.map((l) => l.tg).join("\n"), slack: lines.map((l) => l.slack).join("\n") };
+      if (c.field === "assignees") {
+        const toNames = (value: string | null) => splitIds(value).map((id) => names.get(id) ?? "Unknown").join(", ") || "Unassigned";
+        return { label, from: toNames(c.from), to: toNames(c.to) };
+      }
+      if (c.field === "status") return { ...line, badge: statusBadge };
+      if (c.field === "priority") return { ...line, badge: priorityBadge };
+      if (c.field === "dueDate") return { label, from: c.from ? formatDay(c.from) : "—", to: c.to ? formatDay(c.to) : "—" };
+      if (c.field === "description") return { label };
+      return line;
+    }),
+  );
 }
 
 export async function formatProjectChanges(changes: FieldChange[]): Promise<ChangeText> {
   const userIds = changes.filter((c) => c.field === "leadId").flatMap((c) => [c.from, c.to].filter((v): v is string => Boolean(v)));
   const names = await resolveUserNames(userIds);
 
-  const lines = changes.map((c) => {
-    const label = PROJECT_FIELD_LABELS[c.field] ?? c.field;
+  return render(
+    changes.map((c) => {
+      const label = PROJECT_FIELD_LABELS[c.field] ?? c.field;
+      const line = { label, from: c.from ?? "—", to: c.to ?? "—" };
 
-    if (c.field === "leadId") {
-      const from = c.from ? (names.get(c.from) ?? "Unknown") : "—";
-      const to = c.to ? (names.get(c.to) ?? "Unknown") : "—";
-      return { tg: `${boldTg(label)}: ${from} → ${boldTg(to)}`, slack: `${boldSlack(label)}: ${from} → ${boldSlack(to)}` };
-    }
-    if (c.field === "status") {
-      return { tg: `${boldTg(label)}: ${statusBadge(c.from ?? "—")} → ${boldTg(statusBadge(c.to ?? "—"))}`, slack: `${boldSlack(label)}: ${statusBadge(c.from ?? "—")} → ${boldSlack(statusBadge(c.to ?? "—"))}` };
-    }
-    if (c.field === "priority") {
-      return { tg: `${boldTg(label)}: ${priorityBadge(c.from ?? "—")} → ${boldTg(priorityBadge(c.to ?? "—"))}`, slack: `${boldSlack(label)}: ${priorityBadge(c.from ?? "—")} → ${boldSlack(priorityBadge(c.to ?? "—"))}` };
-    }
-    if (c.field === "startDate" || c.field === "targetDate") {
-      return { tg: `${boldTg(label)}: ${formatDateValue(c.from)} → ${boldTg(formatDateValue(c.to))}`, slack: `${boldSlack(label)}: ${formatDateValue(c.from)} → ${boldSlack(formatDateValue(c.to))}` };
-    }
-    if (c.field === "description") {
-      return { tg: `${boldTg(label)} updated`, slack: `${boldSlack(label)} updated` };
-    }
-    return { tg: `${boldTg(label)}: ${c.from ?? "—"} → ${boldTg(c.to ?? "—")}`, slack: `${boldSlack(label)}: ${c.from ?? "—"} → ${boldSlack(c.to ?? "—")}` };
-  });
-
-  return { tg: lines.map((l) => l.tg).join("\n"), slack: lines.map((l) => l.slack).join("\n") };
+      if (c.field === "leadId") {
+        const toName = (id: string | null) => (id ? (names.get(id) ?? "Unknown") : "—");
+        return { label, from: toName(c.from), to: toName(c.to) };
+      }
+      if (c.field === "status") return { ...line, badge: statusBadge };
+      if (c.field === "priority") return { ...line, badge: priorityBadge };
+      if (c.field === "startDate" || c.field === "targetDate") return { label, from: formatDateValue(c.from), to: formatDateValue(c.to) };
+      if (c.field === "description") return { label };
+      return line;
+    }),
+  );
 }

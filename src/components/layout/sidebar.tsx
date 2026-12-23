@@ -10,6 +10,7 @@ import { AccountMenu } from "@/components/layout/account-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { CreateProjectDrawer } from "@/components/project/create-project-drawer";
 import { CreateIssueDialog } from "@/components/issue/create-issue-dialog";
+import { useUnreadCount } from "@/components/inbox/use-unread-count";
 import { HelpDialog } from "@/components/help-dialog";
 import { Button } from "@/components/ui/button";
 import type { TeamWithProjects, UserLite } from "@/lib/types";
@@ -33,6 +34,7 @@ export function Sidebar({
   teams,
   permissions,
   issueStatusPresets,
+  unreadCount,
 }: {
   currentUser: UserLite | null;
   users: UserLite[];
@@ -40,8 +42,10 @@ export function Sidebar({
   permissions?: { canManageMembers: boolean; canViewAuditLog: boolean; canCreateProjects: boolean };
   // Preset library for the New Project workflow picker (only loaded for creators).
   issueStatusPresets?: IssueStatusPresetDef[];
+  unreadCount: number;
 }) {
   const pathname = usePathname();
+  const unread = useUnreadCount(unreadCount);
   const [collapsed, setCollapsed] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [lastPathname, setLastPathname] = React.useState(pathname);
@@ -88,6 +92,7 @@ export function Sidebar({
         className="fixed left-2 top-2 z-30 flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-muted-foreground shadow-sm print:hidden md:hidden"
       >
         <Menu className="h-4 w-4" />
+        {unread > 0 && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-primary" />}
       </button>
       {mobileOpen && (
         <div
@@ -166,19 +171,28 @@ export function Sidebar({
         {CORE_LINKS.map((link) => {
           const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
           const Icon = link.icon;
+          const badge = link.href === "/inbox" ? unread : 0;
           return (
             <Link
               key={link.href}
               href={link.href}
               title={collapsed ? link.label : undefined}
               className={cn(
-                "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted",
+                "relative flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted",
                 collapsed && "justify-center px-0",
                 active ? "bg-primary-soft-bg text-primary-soft-text" : "text-muted-foreground",
               )}
             >
               <Icon className="h-4 w-4 shrink-0" />
               {!collapsed && link.label}
+              {badge > 0 &&
+                (collapsed ? (
+                  <span className="absolute right-1.5 top-1 h-2 w-2 rounded-full bg-primary" aria-label={`${badge} unread`} />
+                ) : (
+                  <span className="ml-auto rounded-full bg-primary px-1.5 text-[11px] font-medium leading-[18px] text-primary-foreground" aria-label={`${badge} unread`}>
+                    {badge > 99 ? "99+" : badge}
+                  </span>
+                ))}
             </Link>
           );
         })}

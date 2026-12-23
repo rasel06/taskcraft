@@ -45,6 +45,7 @@ import { UserAvatar } from "@/components/shared/user-avatar";
 import { TeamIconBadge } from "@/components/shared/team-icon";
 import { updateIssue, deleteIssue } from "@/actions/issues";
 import { markIssueViewed } from "@/actions/comments";
+import { inboxChanged } from "@/components/inbox/use-unread-count";
 import { callAction } from "@/lib/action-result";
 import { DueBadge, DueDatePicker } from "@/components/issue/due-date";
 import { dueState } from "@/lib/due-dates";
@@ -143,7 +144,7 @@ export function IssueDetailModal({
   const activity = issue.activity ?? [];
 
   React.useEffect(() => {
-    markIssueViewed(issue.id);
+    markIssueViewed(issue.id).then(inboxChanged, () => {});
   }, [issue.id]);
 
   const descriptionDirty = description !== (issue.description ?? "");
