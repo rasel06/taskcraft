@@ -35,6 +35,8 @@ import {
 } from "@/lib/notify/templates";
 
 import { deleteUpload } from "@/lib/private-uploads";
+import { assertUnclaimedUploads } from "@/lib/attachment-claims";
+import { pickFields } from "@/lib/utils";
 
 export interface CreateIssueInput {
   title: string;
@@ -189,6 +191,8 @@ export async function createIssue(input: CreateIssueInput) {
     throw new Error("You don't have access to this project");
   }
 
+  await assertUnclaimedUploads("issues", sanitizeAttachments(input.attachments).map((a) => a.url));
+
   const status = await resolveIssueStatus(input.projectId, input.status);
 
   const issue = await prisma.$transaction(async (tx) => {
@@ -323,6 +327,18 @@ function removedAttachmentPaths(
     .filter((url) => !afterPaths.has(url));
 }
 
+const ISSUE_EDITABLE_FIELDS = [
+  "title",
+  "description",
+  "status",
+  "priority",
+  "assigneeIds",
+  "milestoneId",
+  "cycleId",
+  "labels",
+  "attachments",
+] as const;
+
 export async function updateIssue(
   issueId: string,
   input: Partial<{
@@ -337,6 +353,8 @@ export async function updateIssue(
     attachments: IssueAttachment[];
   }>,
 ) {
+  input = pickFields(input, ISSUE_EDITABLE_FIELDS);
+
   const user = await getCurrentUser();
 
   const before = await prisma.issue.findUnique({
@@ -377,6 +395,13 @@ export async function updateIssue(
   }
 
   const { labels, assigneeIds, attachments, ...rest } = input;
+
+  if (attachments !== undefined) {
+    // Files already on this issue may stay; newly added ones must be unused.
+    const existing = new Set(parseIssueAttachments(before.attachments).map((a) => a.url));
+    const added = sanitizeAttachments(attachments).map((a) => a.url).filter((url) => !existing.has(url));
+    await assertUnclaimedUploads("issues", added);
+  }
 
   const data: Record<string, unknown> = {
     ...rest,

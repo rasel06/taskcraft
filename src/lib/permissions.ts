@@ -68,3 +68,13 @@ export function can(
   if (!user?.role) return false;
   return parsePermissions(user.role.permissions).includes(key);
 }
+
+// True when `user` holds every permission in `permissions`. Used to stop people
+// from granting, or taking over accounts and roles with, more access than their own.
+export function holdsAllPermissions(
+  user: { role?: { permissions: string } | null } | null | undefined,
+  permissions: string | null | undefined,
+): boolean {
+  const required = parsePermissions(permissions);
+  return PERMISSIONS.every((p) => !required.includes(p.key) || can(user, p.key));
+}

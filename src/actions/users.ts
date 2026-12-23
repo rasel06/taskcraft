@@ -5,14 +5,17 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser, hashPassword, verifyPassword, destroyAllSessionsForUser } from "@/lib/auth";
 
 export async function updateProfile(userId: string, input: { name: string; avatarUrl?: string | null }) {
+  const currentUser = await getCurrentUser();
+  if (!currentUser) throw new Error("Not signed in");
+  if (currentUser.id !== userId) throw new Error("You can only edit your own profile");
+
   const name = input.name.trim();
   if (!name) throw new Error("Name is required");
-  const user = await prisma.user.update({
+  await prisma.user.update({
     where: { id: userId },
     data: { name, avatarUrl: input.avatarUrl ?? null },
   });
   revalidatePath("/", "layout");
-  return user;
 }
 
 export async function changeOwnPassword(input: { currentPassword: string; newPassword: string }) {

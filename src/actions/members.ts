@@ -3,10 +3,31 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requirePermission, hashPassword, destroyAllSessionsForUser } from "@/lib/auth";
-import { parsePermissions } from "@/lib/permissions";
+import { holdsAllPermissions, parsePermissions } from "@/lib/permissions";
 
 async function requireManageMembers() {
   return requirePermission("manage_members");
+}
+
+type Actor = Awaited<ReturnType<typeof requireManageMembers>>;
+
+// Nobody may hand out a role that carries permissions they don't hold themselves.
+async function assertCanAssignRole(actor: Actor, roleId: string | null) {
+  if (!roleId) return;
+  const role = await prisma.workspaceRole.findUnique({ where: { id: roleId }, select: { permissions: true } });
+  if (!role) throw new Error("Role not found");
+  if (!holdsAllPermissions(actor, role.permissions)) {
+    throw new Error("You can't assign a role with more permissions than your own");
+  }
+}
+
+// Nor may they edit, reset or remove an account with more access than their own.
+async function assertCanManageMember(actor: Actor, userId: string) {
+  const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: { select: { permissions: true } } } });
+  if (!target) throw new Error("Member not found");
+  if (!holdsAllPermissions(actor, target.role?.permissions)) {
+    throw new Error("You can't manage a member who has more permissions than you");
+  }
 }
 
 async function hasOtherMemberManager(excludeUserId: string) {
@@ -52,7 +73,8 @@ export async function createMember(input: {
   password: string;
   roleId: string | null;
 }) {
-  await requireManageMembers();
+  const actor = await requireManageMembers();
+  await assertCanAssignRole(actor, input.roleId);
 
   const name = input.name.trim();
   const email = input.email.trim().toLowerCase();
@@ -71,12 +93,11 @@ export async function createMember(input: {
   await assertUnique("mobile", mobile);
 
   const passwordHash = await hashPassword(input.password);
-  const user = await prisma.user.create({
+  await prisma.user.create({
     data: { name, email, bankId, fileNumber, mobile, passwordHash, roleId: input.roleId },
   });
 
   revalidatePath("/members");
-  return user;
 }
 
 export async function updateMember(
@@ -84,6 +105,8 @@ export async function updateMember(
   input: { name: string; email: string; bankId: string; fileNumber: string; mobile: string; roleId: string | null },
 ) {
   const admin = await requireManageMembers();
+  await assertCanManageMember(admin, userId);
+  await assertCanAssignRole(admin, input.roleId);
 
   const name = input.name.trim();
   const email = input.email.trim().toLowerCase();
@@ -108,18 +131,18 @@ export async function updateMember(
   await assertUnique("fileNumber", fileNumber, userId);
   await assertUnique("mobile", mobile, userId);
 
-  const user = await prisma.user.update({
+  await prisma.user.update({
     where: { id: userId },
     data: { name, email, bankId, fileNumber, mobile, roleId: input.roleId },
   });
 
   revalidatePath("/members");
   revalidatePath("/", "layout");
-  return user;
 }
 
 export async function resetMemberPassword(userId: string, newPassword: string) {
-  await requireManageMembers();
+  const actor = await requireManageMembers();
+  await assertCanManageMember(actor, userId);
   if (newPassword.length < 8) throw new Error("Password must be at least 8 characters");
 
   const passwordHash = await hashPassword(newPassword);
@@ -131,6 +154,7 @@ export async function resetMemberPassword(userId: string, newPassword: string) {
 export async function deleteMember(userId: string) {
   const admin = await requireManageMembers();
   if (userId === admin.id) throw new Error("You can't delete your own account");
+  await assertCanManageMember(admin, userId);
 
   const leadsProjects = await prisma.project.count({ where: { leadId: userId } });
   if (leadsProjects > 0) {

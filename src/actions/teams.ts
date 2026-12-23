@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, requireTeamManage } from "@/lib/auth";
 import { dispatchNotification, teamRecipients, appUrl } from "@/lib/notify";
+import { pickFields } from "@/lib/utils";
 import { teamMemberAddedMessage, teamMemberRemovedMessage, teamLeadChangedMessage } from "@/lib/notify/templates";
 
 export async function createTeam(input: {
@@ -68,12 +69,14 @@ export async function createTeam(input: {
   return team;
 }
 
+const TEAM_EDITABLE_FIELDS = ["name", "timezone", "isPrivate", "icon", "color", "leadId"] as const;
+
 export async function updateTeam(
   teamId: string,
   input: { name?: string; timezone?: string; isPrivate?: boolean; icon?: string; color?: string; leadId?: string },
 ) {
-  await requireTeamManage(teamId);
-  const actor = await getCurrentUser();
+  const actor = await requireTeamManage(teamId);
+  input = pickFields(input, TEAM_EDITABLE_FIELDS);
   const before = await prisma.team.findUnique({
     where: { id: teamId },
     select: { name: true, leadId: true, lead: { select: { name: true } } },

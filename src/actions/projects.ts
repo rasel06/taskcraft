@@ -8,6 +8,7 @@ import { dispatchNotification, projectRecipients, appUrl } from "@/lib/notify";
 import { getProjectStatuses, getIssueStatusPresets, workflowRowsFromPresets } from "@/lib/data";
 import { parseIssueAttachments } from "@/lib/attachments";
 import { deleteUpload } from "@/lib/private-uploads";
+import { pickFields } from "@/lib/utils";
 import { formatProjectChanges, type FieldChange } from "@/lib/notify/format";
 import {
   projectCreatedMessage,
@@ -128,8 +129,8 @@ export async function createProject(input: CreateProjectInput) {
 }
 
 export async function updateProjectStatus(projectId: string, status: string) {
+  const actor = await requireProjectManage(projectId);
   await assertValidProjectStatus(status);
-  const actor = await getCurrentUser();
   const before = await prisma.project.findUnique({ where: { id: projectId }, select: { status: true, name: true } });
   const project = await prisma.project.update({ where: { id: projectId }, data: { status } });
   revalidatePath(`/projects/${projectId}`);
@@ -168,12 +169,8 @@ export async function updateProject(
     targetDate: string | null;
   }>,
 ) {
-  const managementFields = ["name", "description", "leadId", "startDate", "targetDate"] as const;
-  if (managementFields.some((f) => f in input)) {
-    await requireProjectManage(projectId);
-  }
-
-  const actor = await getCurrentUser();
+  const actor = await requireProjectManage(projectId);
+  input = pickFields(input, PROJECT_TRACKED_FIELDS);
   const before = await prisma.project.findUnique({ where: { id: projectId } });
   if (!before) throw new Error("Project not found");
   if (input.status !== undefined && input.status !== before.status) await assertValidProjectStatus(input.status);

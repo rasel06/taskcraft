@@ -20,3 +20,14 @@ export function formatDate(date: Date | string | null | undefined) {
   const d = typeof date === "string" ? new Date(date) : date;
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
+
+// Copies only the listed fields that are present on `input`. Server Action
+// arguments are client-controlled at runtime whatever their TypeScript type
+// says, so updates must never spread them straight into a Prisma write.
+export function pickFields<T extends object, K extends keyof T>(input: T, fields: readonly K[]): Pick<T, K> {
+  const picked = {} as Pick<T, K>;
+  for (const field of fields) {
+    if (Object.hasOwn(input, field)) picked[field] = input[field];
+  }
+  return picked;
+}

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/auth";
-import { PERMISSIONS, type PermissionKey } from "@/lib/permissions";
+import { PERMISSIONS, holdsAllPermissions, type PermissionKey } from "@/lib/permissions";
 
 const VALID_KEYS = new Set(PERMISSIONS.map((p) => p.key));
 
@@ -11,8 +11,19 @@ function sanitizePermissions(keys: string[]): PermissionKey[] {
   return Array.from(new Set(keys.filter((k) => VALID_KEYS.has(k as PermissionKey)))) as PermissionKey[];
 }
 
+type Actor = Awaited<ReturnType<typeof requirePermission>>;
+
+// Nobody may create, change or delete a role that goes beyond their own permissions.
+function assertWithinOwnPermissions(actor: Actor, permissions: string) {
+  if (!holdsAllPermissions(actor, permissions)) {
+    throw new Error("You can't manage a role with more permissions than your own");
+  }
+}
+
 export async function createRole(input: { name: string; permissions: string[] }) {
-  await requirePermission("manage_roles");
+  const actor = await requirePermission("manage_roles");
+  const permissions = sanitizePermissions(input.permissions).join(",");
+  assertWithinOwnPermissions(actor, permissions);
 
   const name = input.name.trim();
   if (!name) throw new Error("Role name is required");
@@ -21,7 +32,7 @@ export async function createRole(input: { name: string; permissions: string[] })
   if (existing) throw new Error(`A role named "${name}" already exists`);
 
   const role = await prisma.workspaceRole.create({
-    data: { name, permissions: sanitizePermissions(input.permissions).join(",") },
+    data: { name, permissions },
   });
 
   revalidatePath("/settings/roles");
@@ -29,7 +40,10 @@ export async function createRole(input: { name: string; permissions: string[] })
 }
 
 export async function updateRole(roleId: string, input: { name?: string; permissions?: string[] }) {
-  await requirePermission("manage_roles");
+  const actor = await requirePermission("manage_roles");
+  const current = await prisma.workspaceRole.findUnique({ where: { id: roleId }, select: { permissions: true } });
+  if (!current) throw new Error("Role not found");
+  assertWithinOwnPermissions(actor, current.permissions);
 
   const data: { name?: string; permissions?: string } = {};
   if (input.name !== undefined) {
@@ -41,6 +55,7 @@ export async function updateRole(roleId: string, input: { name?: string; permiss
   }
   if (input.permissions !== undefined) {
     data.permissions = sanitizePermissions(input.permissions).join(",");
+    assertWithinOwnPermissions(actor, data.permissions);
   }
 
   const role = await prisma.workspaceRole.update({ where: { id: roleId }, data });
@@ -51,10 +66,11 @@ export async function updateRole(roleId: string, input: { name?: string; permiss
 }
 
 export async function deleteRole(roleId: string) {
-  await requirePermission("manage_roles");
+  const actor = await requirePermission("manage_roles");
 
   const role = await prisma.workspaceRole.findUnique({ where: { id: roleId }, include: { _count: { select: { users: true } } } });
   if (!role) throw new Error("Role not found");
+  assertWithinOwnPermissions(actor, role.permissions);
   if (role.isSystem) throw new Error("Built-in roles can't be deleted");
   if (role._count.users > 0) throw new Error("Reassign members off this role before deleting it");
 

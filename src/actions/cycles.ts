@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { requireTeamManage } from "@/lib/auth";
 
 export interface CreateCycleInput {
   teamId: string;
@@ -12,6 +13,7 @@ export interface CreateCycleInput {
 
 export async function createCycle(input: CreateCycleInput) {
   if (!input.teamId) throw new Error("Team is required");
+  await requireTeamManage(input.teamId);
   if (!input.startDate || !input.targetDate) throw new Error("Start and target dates are required");
 
   const startDate = new Date(input.startDate);
@@ -44,6 +46,7 @@ export async function updateCycle(
 ) {
   const cycle = await prisma.cycle.findUnique({ where: { id: cycleId } });
   if (!cycle) throw new Error("Cycle not found");
+  await requireTeamManage(cycle.teamId);
 
   const startDate = input.startDate ? new Date(input.startDate) : cycle.startDate;
   const targetDate = input.targetDate ? new Date(input.targetDate) : cycle.targetDate;
@@ -63,6 +66,9 @@ export async function updateCycle(
 }
 
 export async function deleteCycle(cycleId: string) {
-  const cycle = await prisma.cycle.delete({ where: { id: cycleId } });
+  const cycle = await prisma.cycle.findUnique({ where: { id: cycleId }, select: { teamId: true } });
+  if (!cycle) throw new Error("Cycle not found");
+  await requireTeamManage(cycle.teamId);
+  await prisma.cycle.delete({ where: { id: cycleId } });
   revalidatePath(`/teams/${cycle.teamId}/cycles`);
 }

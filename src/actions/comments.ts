@@ -10,6 +10,7 @@ import { isAllowedAttachment, MAX_ATTACHMENT_SIZE } from "@/lib/attachments";
 import { dispatchNotification, singleRecipient, appUrl } from "@/lib/notify";
 import { commentReplyMessage } from "@/lib/notify/templates";
 import { deleteUpload } from "@/lib/private-uploads";
+import { assertUnclaimedUploads } from "@/lib/attachment-claims";
 
 const commentUserSelect = {
   select: { id: true, name: true, avatarUrl: true },
@@ -89,6 +90,7 @@ export async function addComment(
   if (!text && !(attachments && attachments.length > 0))
     throw new Error("Comment can't be empty");
   const { user, projectId } = await requireCommentAccess(issueId);
+  await assertUnclaimedUploads("comments", (attachments ?? []).map((a) => a.url));
 
   let resolvedParentId: string | null = null;
   let parent: { id: string; user: { id: string; name: string } | null } | null =
@@ -122,7 +124,11 @@ export async function addComment(
         userId: user.id,
         body: text,
         parentId: resolvedParentId,
-        attachments: attachments?.length ? { create: attachments } : undefined,
+        attachments: attachments?.length
+          ? {
+              create: attachments.map(({ fileName, fileType, fileSize, url }) => ({ fileName, fileType, fileSize, url })),
+            }
+          : undefined,
       },
       include: commentInclude,
     });
