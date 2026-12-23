@@ -30,6 +30,7 @@ model User {
 
   role               WorkspaceRole?   @relation(fields: [roleId], references: [id], onDelete: SetNull)
   projectsLed        Project[]        @relation("ProjectLead")
+  projectsCreated    Project[]        @relation("ProjectCreator")
   teamsLed           Team[]           @relation("TeamLead")
   projectMemberships ProjectMember[]
   teamMemberships    TeamMember[]
@@ -137,6 +138,9 @@ model Project {
   status      String          @default("Backlog")
   priority    String          @default("No priority")
   leadId      String
+  // Who created the project: the "own" scope in src/lib/policy.ts. Null for
+  // projects made before this was recorded, or when that user was deleted.
+  creatorId   String?
   startDate   DateTime?
   targetDate  DateTime?
   isDraft     Boolean         @default(false)
@@ -145,6 +149,7 @@ model Project {
   updatedAt   DateTime        @updatedAt
 
   lead        User            @relation("ProjectLead", fields: [leadId], references: [id])
+  creator     User?           @relation("ProjectCreator", fields: [creatorId], references: [id], onDelete: SetNull)
   team        Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
   milestones  Milestone[]
   issues      Issue[]

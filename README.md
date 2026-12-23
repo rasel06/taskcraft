@@ -40,6 +40,7 @@ Light/dark/system theme via `next-themes`, toggle in the sidebar footer and in *
 
 - `npm run dev` / `npm run build` / `npm run start`
 - `npm run db:push` — sync `prisma/schema.prisma` to Postgres
+- `npm test` — permission tests (needs Node 22.18+). Set `TEST_DATABASE_URL` in `.env` to a separate database whose name ends in `_test`, and create its schema once with `DATABASE_URL=<that URL> npx prisma db push --skip-generate`
 - `npm run db:seed` — re-run seeding (no-ops if users already exist)
 - `npm run db:studio` — Prisma Studio to browse the database
 

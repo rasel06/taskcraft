@@ -52,13 +52,11 @@ export interface CreateProjectInput {
 
 export async function createProject(input: CreateProjectInput) {
   // Only roles with "create_projects" (the seeded Admin) may create projects.
-  await requirePermission("create_projects");
+  const actor = await requirePermission("create_projects");
   const name = input.name.trim();
   if (!name) throw new Error("Project name is required");
   if (!input.teamId) throw new Error("Team is required");
   if (!input.leadId) throw new Error("Project lead is required");
-
-  const actor = await getCurrentUser();
 
   const existing = await prisma.project.findFirst({
     where: { teamId: input.teamId, name: { equals: name } },
@@ -90,6 +88,7 @@ export async function createProject(input: CreateProjectInput) {
       description: input.description?.trim() || null,
       teamId: input.teamId,
       leadId: input.leadId,
+      creatorId: actor.id,
       priority: input.priority,
       status,
       isDraft: input.isDraft,
@@ -116,7 +115,7 @@ export async function createProject(input: CreateProjectInput) {
   if (recipients.length > 0) {
     await dispatchNotification(
       recipients,
-      projectCreatedMessage({ projectName: project.name, actorName: actor?.name ?? "someone", url: appUrl(`/projects/${project.id}`) }),
+      projectCreatedMessage({ projectName: project.name, actorName: actor.name, url: appUrl(`/projects/${project.id}`) }),
       { event: "project_created", projectId: project.id },
     );
   }

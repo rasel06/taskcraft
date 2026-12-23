@@ -174,6 +174,12 @@ The sections above are the original build prompt. The live application has since
 - In the New Project form, the Project Lead and Members pickers are mutually exclusive: picking someone as lead removes them from the members list and vice versa (the backend still always includes the lead as an ADMIN project member under the hood).
 - The Team Settings "Team lead" dropdown lists every workspace user, not just existing team members (matching what the backend already allowed).
 
+### CRUD permissions (foundation only, not enforced yet)
+- `src/lib/grants.ts` lists every resource, its actions and the scopes each offers. Grants are stored in `WorkspaceRole.permissions` as `resource.action:scope`. Scopes nest: Own < Member < All. For projects, Own is the user who created the project (`Project.creatorId`) and Member is any member of the project's team.
+- `src/lib/policy.ts` turns grants into Prisma filters used for both lists and single-record checks. `authorize()` in `src/lib/auth.ts` is the Server Action guard. Missing or unknown grants deny.
+- Nothing calls `authorize()` yet: the older permission keys in `src/lib/permissions.ts` still decide access until roles are given grants.
+- `npm test` covers every action, scope and relationship.
+
 ### Project statuses (database driven)
 - Project statuses live in a `ProjectStatus` table (name, hex color, category, position, isDefault) instead of a hardcoded list. The table is seeded with Backlog / Planned / Active / Completed / Cancelled the first time it is read while empty.
 - Settings → Projects → Statuses: everyone can view the lifecycle; users whose role has `manage_project_statuses` (seeded Admin) can create, edit (name / color / category), reorder, set the default, and delete statuses.

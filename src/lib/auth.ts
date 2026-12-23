@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
 import { can } from "@/lib/permissions";
+import { isAllowed, type AccessRequest } from "@/lib/policy";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
@@ -116,6 +117,19 @@ export async function requirePermission(key: Parameters<typeof can>[1]) {
   const user = await getCurrentUser();
 
   if (!user || !can(user, key)) {
+    throw new Error("You don't have permission to do this");
+  }
+
+  return user;
+}
+
+// Guard for the grant-based permissions in src/lib/grants.ts. Actions move over
+// from requirePermission() and the require*Manage() helpers once every role has
+// been given grants; until then nothing calls it.
+export async function authorize(request: AccessRequest) {
+  const user = await getCurrentUser();
+
+  if (!user || !(await isAllowed(user, request))) {
     throw new Error("You don't have permission to do this");
   }
 

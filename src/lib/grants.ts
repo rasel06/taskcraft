@@ -1,0 +1,135 @@
+// Role grants: which action a role allows, and on which records.
+//
+// A grant is stored in WorkspaceRole.permissions as `resource.action:scope`,
+// comma-separated, e.g. "issue.update:own". Anything missing, unknown or with a
+// scope the action doesn't offer grants nothing. src/lib/policy.ts turns grants
+// into database filters. No server imports here: the role editor uses this too.
+
+// Weakest to strongest; each scope includes the ones before it.
+export const SCOPES = ["own", "member", "all"] as const;
+export type Scope = (typeof SCOPES)[number];
+
+const EVERY: readonly Scope[] = SCOPES;
+const IN_TEAM: readonly Scope[] = ["member", "all"];
+const OWN: readonly Scope[] = ["own"];
+const WORKSPACE: readonly Scope[] = ["all"];
+
+// "Member" always means any member of the record's team. "Own" is per resource.
+export const RESOURCES = {
+  project: {
+    label: "Projects",
+    own: "Projects they created",
+    actions: { create: IN_TEAM, read: EVERY, update: EVERY, delete: EVERY },
+  },
+  milestone: {
+    label: "Milestones",
+    own: "Milestones in projects they created",
+    actions: { create: EVERY, update: EVERY, delete: EVERY },
+  },
+  issue: {
+    label: "Issues",
+    own: "Issues they created, until someone else comments, or in projects and teams they lead",
+    actions: { create: IN_TEAM, update: EVERY, delete: EVERY },
+  },
+  comment: {
+    label: "Comments",
+    own: "Comments they wrote",
+    actions: { create: IN_TEAM, update: OWN, delete: EVERY },
+  },
+  team: {
+    label: "Teams",
+    own: "Teams they lead",
+    actions: { create: WORKSPACE, read: EVERY, update: EVERY, manage_members: EVERY },
+  },
+  cycle: {
+    label: "Cycles",
+    own: "Cycles in teams they lead",
+    actions: { create: EVERY, update: EVERY, delete: EVERY },
+  },
+  member: {
+    label: "Workspace members",
+    own: null,
+    actions: { create: WORKSPACE, read: WORKSPACE, update: WORKSPACE, delete: WORKSPACE, reset_password: WORKSPACE },
+  },
+  role: {
+    label: "Roles",
+    own: null,
+    actions: { create: WORKSPACE, read: WORKSPACE, update: WORKSPACE, delete: WORKSPACE },
+  },
+  project_status: {
+    label: "Project statuses",
+    own: null,
+    actions: { create: WORKSPACE, update: WORKSPACE, delete: WORKSPACE },
+  },
+  issue_status: {
+    label: "Issue statuses",
+    own: null,
+    actions: { create: WORKSPACE, update: WORKSPACE, delete: WORKSPACE },
+  },
+  audit_log: {
+    label: "Audit log",
+    own: null,
+    actions: { read: WORKSPACE },
+  },
+} as const;
+
+export type Resource = keyof typeof RESOURCES;
+export type ActionKey = { [R in Resource]: `${R}.${Extract<keyof (typeof RESOURCES)[R]["actions"], string>}` }[Resource];
+export type Grants = Partial<Record<ActionKey, Scope>>;
+
+const ACTION_SCOPES = new Map<string, readonly Scope[]>(
+  Object.entries(RESOURCES).flatMap(([resource, def]) =>
+    Object.entries(def.actions).map(([action, scopes]) => [`${resource}.${action}`, scopes] as const),
+  ),
+);
+
+export const ACTION_KEYS = [...ACTION_SCOPES.keys()] as ActionKey[];
+
+export function allowedScopes(key: ActionKey): readonly Scope[] {
+  return ACTION_SCOPES.get(key) ?? [];
+}
+
+function includesScope(held: Scope | undefined, needed: Scope) {
+  return held !== undefined && SCOPES.indexOf(held) >= SCOPES.indexOf(needed);
+}
+
+export function parseGrants(csv: string | null | undefined): Grants {
+  const grants: Grants = {};
+  for (const entry of (csv ?? "").split(",")) {
+    const [key, scope, ...extra] = entry.trim().split(":") as [ActionKey, Scope, ...string[]];
+    if (extra.length > 0 || !allowedScopes(key).includes(scope)) continue;
+    if (!includesScope(grants[key], scope)) grants[key] = scope;
+  }
+  return grants;
+}
+
+export function serializeGrants(grants: Grants): string {
+  return ACTION_KEYS.filter((key) => grants[key] && allowedScopes(key).includes(grants[key]))
+    .map((key) => `${key}:${grants[key]}`)
+    .join(",");
+}
+
+// True when `held` covers everything in `needed`. Nobody may hand out, or take
+// over an account or role with, more access than their own.
+export function coversGrants(held: Grants, needed: Grants): boolean {
+  return ACTION_KEYS.every((key) => needed[key] === undefined || includesScope(held[key], needed[key]));
+}
+
+export const ADMIN_GRANTS: Grants = Object.fromEntries(ACTION_KEYS.map((key) => [key, allowedScopes(key).at(-1)]));
+
+export const MEMBER_GRANTS: Grants = {
+  "project.read": "member",
+  "project.update": "own",
+  "milestone.create": "member",
+  "milestone.update": "member",
+  "issue.create": "member",
+  "issue.update": "own",
+  "comment.create": "member",
+  "comment.update": "own",
+  "comment.delete": "own",
+  "team.read": "member",
+  "team.update": "own",
+  "team.manage_members": "own",
+  "cycle.create": "member",
+  "cycle.update": "member",
+};
