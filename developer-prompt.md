@@ -157,6 +157,18 @@ Begin by generating the Prisma Database Schema, database seeding script (populat
 
 The sections above are the original build prompt. The live application has since grown past it. This section documents what actually exists today, so this file stays a trustworthy reference rather than a stale spec.
 
+### Current state
+- The original prompt says SQLite; the app runs on PostgreSQL. Schema changes are applied with `prisma db push`, and there are no migration files yet. Restart `next dev` after `prisma generate`.
+- `main` holds everything described here. Updating production needs the steps in `docs/release-permissions.md`.
+- The user manual is `public/docs/user-manual.html`, opened from the question mark in the sidebar. Update it whenever a change alters what people see or may do.
+- Settings has Profile, Notifications, Preferences, Security, Labels, Templates, SLAs, Statuses, Roles and Integrations. Members, Teams, Reports and Audit Log are pages of their own in the sidebar.
+
+### Known gaps
+- Drafts: the New project dialog says a draft is visible only to its creator and members, but `project.read` ignores `isDraft`, so the whole team can open it. Nothing can publish a draft later, and drafts are missing from the Projects page and Roadmaps.
+- Private teams: `Team.isPrivate` only shows a lock. Access comes from membership and the role's `team.read` scope, for public teams too. The team forms still mention a "View all teams" permission that no longer exists.
+- Search is case-sensitive: `/api/search` uses `contains` without `mode: "insensitive"`, which PostgreSQL needs.
+- Issue titles can't be edited in the app, although `updateIssue` accepts them.
+
 ### Issue labels, templates and SLAs
 - Managed at Settings → Issues, each with its own permissions (`issue_label`, `issue_template`, `response_limit`), which only Admin has at first. The actions are in `src/actions/issue-options.ts`.
 - `Issue.labels` stores label names. `IssueLabel` is the shared list with colors; people may still type other names, shown with a gray dot. `cleanLabels()` tidies what is saved and uses the shared spelling. Renaming a shared label renames it on issues and templates; deleting it leaves issues as they are.

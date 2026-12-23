@@ -2,6 +2,12 @@
 
 Project and issue management app: Next.js (App Router) + Tailwind CSS + shadcn-style components + Prisma/PostgreSQL, with real password authentication and light/dark theming.
 
+## Documentation
+
+- [User manual](public/docs/user-manual.html): for people using TaskCraft. In the app, it opens from the question mark in the sidebar.
+- [developer-prompt.md](developer-prompt.md): how the app works today, under "Implemented Beyond Original Scope".
+- [Release checklist](docs/release-permissions.md): for whoever updates production.
+
 ## Setup
 
 ```bash
@@ -20,7 +26,7 @@ Visit http://localhost:3000 — you'll be redirected to `/login`.
 
 Real auth: passwords are hashed with bcrypt, sessions are DB-backed (`Session` table) and identified by an httpOnly cookie. `src/proxy.ts` (Next's middleware/proxy convention) does a fast cookie-presence redirect to `/login`; `src/app/(app)/layout.tsx` does the authoritative check (validates the session against the DB, redirects if missing/expired).
 
-Members are admin-managed, not self-signup: a workspace admin creates accounts (with an initial password) from **Settings → Members**. Any signed-in member can change their own password from **Settings → Security** — doing so signs them out everywhere and they need to log back in. Wrong passwords, temporary passwords and the audit log are described in `developer-prompt.md` under "Login safety and audit log". An admin can also reset another member's password or delete their account from the Members page (`src/actions/members.ts`); deleting a member is blocked if they still lead a project (reassign the lead first).
+Members are admin-managed, not self-signup: a workspace admin creates accounts (with an initial password) from the **Members** page. Any signed-in member can change their own password from **Settings → Security** — doing so signs them out everywhere and they need to log back in. Wrong passwords, temporary passwords and the audit log are described in `developer-prompt.md` under "Login safety and audit log". An admin can also reset another member's password or delete their account from the Members page (`src/actions/members.ts`); deleting a member is blocked if they still lead a project (reassign the lead first).
 
 ## Demo data & access control
 
@@ -30,7 +36,7 @@ Seeding creates:
 - Teams: **Frontend** (`FRO`, public), **Platform** (`PLT`, private — only Alice & Dave are members)
 - Projects and issues under each team
 
-Log in as Bob or Carol to see the private-team access control in action: the Platform team is absent from the sidebar and search results, and direct links to it or its project show "Access denied". Log in as Alice or Dave to see it.
+Log in as Bob or Carol to see the private-team access control in action: the Platform team is absent from the Teams page and search results, and direct links to it or its project show "Access denied". Log in as Alice or Dave to see it.
 
 ## Theming
 
@@ -52,4 +58,3 @@ The CRUD permissions release needs the database prepared before the new version 
 
 - Settings are saved in the database, except theme and accent color, which stay in your browser.
 - Issue IDs (`FRO-12`) are generated atomically per team via `Team.issueCounter`.
-# taskcraft
