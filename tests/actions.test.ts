@@ -6,6 +6,8 @@ import { ADMIN_GRANTS, MEMBER_GRANTS, serializeGrants, type Grants } from "@/lib
 import { removesLastAccessManager } from "@/lib/access-managers";
 import { getProjectIssues, getVisibleTeams } from "@/lib/data";
 import { prisma } from "@/lib/prisma";
+import { uploadExists } from "@/lib/private-uploads";
+import * as comments from "@/actions/comments";
 import * as issues from "@/actions/issues";
 import * as members from "@/actions/members";
 import * as projects from "@/actions/projects";
@@ -229,4 +231,36 @@ test("the last person who can manage members and roles keeps that access", () =>
   assert.ok(removesLastAccessManager([a, b, c], { roleId: "admin", permissions: lower }));
   assert.ok(!removesLastAccessManager([a, { id: "b", role: { ...manager, id: "other" } }], { roleId: "admin", permissions: lower }));
   assert.ok(!removesLastAccessManager([a, c], { roleId: "member", permissions: "" }));
+});
+
+test("deleting an issue or a comment removes every file that went with it", async () => {
+  await prisma.issueStatus.create({ data: { projectId, name: "Todo", isDefault: true } });
+  const cleaner = await person("cleaner", await role("cleaner", ADMIN_GRANTS));
+  signIn(cleaner);
+  const form = () => {
+    const data = new FormData();
+    data.set("file", new File(["%PDF-1.4"], "a.pdf", { type: "application/pdf" }));
+    return data;
+  };
+  const existing = async (files: { url: string }[]) => (await Promise.all(files.map((f) => uploadExists(f.url)))).filter(Boolean).length;
+
+  const own = await issues.uploadIssueAttachment(projectId, form());
+  const issue = await issues.createIssue({ title: "x", status: "", priority: "High", projectId, attachments: [own] });
+  // A thread with a file on the comment and one on its reply.
+  const thread = async () => {
+    const [first, second] = [await comments.uploadCommentAttachment(issue.id, form()), await comments.uploadCommentAttachment(issue.id, form())];
+    const comment = await comments.addComment(issue.id, "x", null, [first]);
+    await comments.addComment(issue.id, "x", comment.id, [second]);
+    return { id: comment.id, files: [first, second] };
+  };
+  const [deleted, kept] = [await thread(), await thread()];
+  const rest = [own, ...kept.files];
+  assert.equal(await existing([...deleted.files, ...rest]), 5);
+
+  await comments.deleteComment(deleted.id);
+  assert.equal(await existing(deleted.files), 0);
+  assert.equal(await existing(rest), 3, "other files stay");
+
+  await issues.deleteIssue(issue.id);
+  assert.equal(await existing(rest), 0);
 });

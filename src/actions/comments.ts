@@ -222,10 +222,14 @@ export async function deleteComment(commentId: string) {
           url: true,
         },
       },
+      // Replies are deleted along with the comment, so their files go too.
+      replies: { select: { attachments: { select: { url: true } } } },
     },
   });
 
   if (!existing) throw new Error("Comment not found");
+
+  const files = [...existing.attachments, ...existing.replies.flatMap((reply) => reply.attachments)];
 
   await prisma.$transaction(async (tx) => {
     await tx.issueComment.delete({
@@ -243,9 +247,7 @@ export async function deleteComment(commentId: string) {
     });
   });
 
-  await Promise.all(
-    existing.attachments.map((attachment) => deleteUpload(attachment.url)),
-  );
+  await Promise.all(files.map((file) => deleteUpload(file.url)));
 
   revalidatePath("/", "layout");
 }

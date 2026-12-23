@@ -666,8 +666,8 @@ export async function deleteIssue(issueId: string) {
 
   /*
    * Capture attachment paths before deleting
-   * the issue because Issue.attachments is stored
-   * directly on the Issue row.
+   * the issue: its own are stored on the Issue row,
+   * and its comments are deleted along with it.
    */
   const issue = await prisma.issue.findUnique({
     where: {
@@ -676,6 +676,7 @@ export async function deleteIssue(issueId: string) {
 
     select: {
       attachments: true,
+      comments: { select: { attachments: { select: { url: true } } } },
     },
   });
 
@@ -683,7 +684,10 @@ export async function deleteIssue(issueId: string) {
     throw new Error("Issue not found");
   }
 
-  const attachments = parseIssueAttachments(issue.attachments);
+  const files = [
+    ...parseIssueAttachments(issue.attachments),
+    ...issue.comments.flatMap((comment) => comment.attachments),
+  ];
 
   /*
    * Delete the database record first.
@@ -701,11 +705,7 @@ export async function deleteIssue(issueId: string) {
    * Remove the corresponding physical files
    * from the private upload directory.
    */
-  if (attachments.length > 0) {
-    await Promise.all(
-      attachments.map((attachment) => deleteUpload(attachment.url)),
-    );
-  }
+  await Promise.all(files.map((file) => deleteUpload(file.url)));
 
   revalidatePath("/", "layout");
 }
