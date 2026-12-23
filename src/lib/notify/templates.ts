@@ -103,28 +103,6 @@ export function memberRemovedMessage(opts: { memberName: string; projectName: st
   };
 }
 
-export function roleChangedMessage(opts: { memberName: string; projectName: string; role: string; actorName: string; url: string }): RenderedMessage {
-  return {
-    color: ACTION_COLORS.role,
-    tg: composeTg({
-      emoji: "🔑",
-      title: "Role Changed",
-      entity: escapeHtml(opts.projectName),
-      lines: [`${boldTg(opts.memberName)} → ${boldTg(opts.role)}`],
-      actorName: opts.actorName,
-      url: opts.url,
-    }),
-    slack: composeSlack({
-      emoji: "🔑",
-      title: "Role Changed",
-      entity: escapeMrkdwn(opts.projectName),
-      lines: [`${boldSlack(opts.memberName)} → ${boldSlack(opts.role)}`],
-      actorName: opts.actorName,
-      url: opts.url,
-    }),
-  };
-}
-
 export function teamMemberAddedMessage(opts: { memberName: string; teamName: string; actorName: string; url: string }): RenderedMessage {
   return {
     color: ACTION_COLORS.create,

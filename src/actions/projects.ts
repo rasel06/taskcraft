@@ -16,7 +16,6 @@ import {
   projectUpdatedMessage,
   memberAddedMessage,
   memberRemovedMessage,
-  roleChangedMessage,
 } from "@/lib/notify/templates";
 
 async function assertValidProjectStatus(status: string) {
@@ -31,6 +30,18 @@ async function initialProjectStatus(isDraft: boolean) {
   const fallback = statuses.find((s) => s.isDefault) ?? statuses[0];
   if (isDraft) return (statuses.find((s) => s.category === "backlog") ?? fallback).name;
   return fallback.name;
+}
+
+// Access to a project comes from its team, so its lead and members must be in
+// that team; otherwise they'd be listed on a project they can't open.
+async function assertInTeam(teamId: string, userIds: string[]) {
+  const outside = await prisma.user.findMany({
+    where: { id: { in: userIds }, teamMemberships: { none: { teamId } } },
+    select: { name: true },
+  });
+  if (outside.length > 0) {
+    throw new Error(`Add ${outside.map((u) => u.name).join(", ")} to the project's team first`);
+  }
 }
 
 export interface CreateProjectInput {
@@ -57,6 +68,8 @@ export async function createProject(input: CreateProjectInput) {
   if (!name) throw new Error("Project name is required");
   if (!input.teamId) throw new Error("Team is required");
   if (!input.leadId) throw new Error("Project lead is required");
+
+  await assertInTeam(input.teamId, [input.leadId, ...input.memberIds]);
 
   const existing = await prisma.project.findFirst({
     where: { teamId: input.teamId, name: { equals: name } },
@@ -185,13 +198,27 @@ export async function updateProject(
     if (existing) throw new Error(`A project named "${name}" already exists in this team`);
   }
 
-  const project = await prisma.project.update({
-    where: { id: projectId },
-    data: {
-      ...input,
-      startDate: input.startDate !== undefined ? (input.startDate ? new Date(input.startDate) : null) : undefined,
-      targetDate: input.targetDate !== undefined ? (input.targetDate ? new Date(input.targetDate) : null) : undefined,
-    },
+  const newLeadId = input.leadId && input.leadId !== before.leadId ? input.leadId : null;
+  if (newLeadId) await assertInTeam(before.teamId, [newLeadId]);
+
+  const project = await prisma.$transaction(async (tx) => {
+    if (newLeadId) {
+      // One lead at a time: the new lead takes over and the old one stays on as a member.
+      await tx.projectMember.updateMany({ where: { projectId, role: "ADMIN" }, data: { role: "MEMBER" } });
+      await tx.projectMember.upsert({
+        where: { projectId_userId: { projectId, userId: newLeadId } },
+        create: { projectId, userId: newLeadId, role: "ADMIN" },
+        update: { role: "ADMIN" },
+      });
+    }
+    return tx.project.update({
+      where: { id: projectId },
+      data: {
+        ...input,
+        startDate: input.startDate !== undefined ? (input.startDate ? new Date(input.startDate) : null) : undefined,
+        targetDate: input.targetDate !== undefined ? (input.targetDate ? new Date(input.targetDate) : null) : undefined,
+      },
+    });
   });
   revalidatePath(`/projects/${projectId}`);
   revalidatePath("/roadmaps");
@@ -231,9 +258,11 @@ export async function addProjectMember(projectId: string, userId: string) {
   await requireProjectManage(projectId);
   const actor = await getCurrentUser();
   const [project, addedUser] = await Promise.all([
-    prisma.project.findUnique({ where: { id: projectId }, select: { name: true } }),
+    prisma.project.findUnique({ where: { id: projectId }, select: { name: true, teamId: true } }),
     prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
   ]);
+  if (!project) throw new Error("Project not found");
+  await assertInTeam(project.teamId, [userId]);
   const member = await prisma.projectMember.upsert({
     where: { projectId_userId: { projectId, userId } },
     create: { projectId, userId },
@@ -330,37 +359,4 @@ export async function deleteProject(projectId: string) {
 
   revalidatePath("/", "layout");
   return { name: project.name, issueCount: project.issues.length, fileCount: files.length };
-}
-
-export async function updateProjectMemberRole(projectId: string, userId: string, role: "ADMIN" | "MEMBER") {
-  await requireProjectManage(projectId);
-  const actor = await getCurrentUser();
-  const [project, targetUser] = await Promise.all([
-    prisma.project.findUnique({ where: { id: projectId }, select: { name: true } }),
-    prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
-  ]);
-  const member = await prisma.projectMember.update({
-    where: { projectId_userId: { projectId, userId } },
-    data: { role },
-  });
-  revalidatePath(`/projects/${projectId}/settings`);
-
-  if (project) {
-    const recipients = await projectRecipients(projectId);
-    if (recipients.length > 0) {
-      await dispatchNotification(
-        recipients,
-        roleChangedMessage({
-          memberName: targetUser?.name ?? "A member",
-          projectName: project.name,
-          role,
-          actorName: actor?.name ?? "someone",
-          url: appUrl(`/projects/${projectId}/settings`),
-        }),
-        { event: "project_member_role_changed", projectId },
-      );
-    }
-  }
-
-  return member;
 }

@@ -153,11 +153,19 @@ export async function removeTeamMember(teamId: string, userId: string) {
   if (actor?.id === userId) throw new Error("You can't remove yourself from a team.");
   const team = await prisma.team.findUnique({ where: { id: teamId }, select: { leadId: true, name: true } });
   if (team?.leadId === userId) throw new Error("Can't remove the team lead. Assign a new lead first.");
+  const leads = await prisma.project.findMany({ where: { teamId, leadId: userId }, select: { name: true } });
+  if (leads.length > 0) {
+    throw new Error(`They lead ${leads.map((p) => p.name).join(", ")}. Assign a new project lead first.`);
+  }
 
   const recipients = await teamRecipients(teamId);
   const removedUser = recipients.find((u) => u.id === userId);
 
-  await prisma.teamMember.deleteMany({ where: { teamId, userId } });
+  // Project members must be in the team, so leaving it also leaves its projects.
+  await prisma.$transaction([
+    prisma.projectMember.deleteMany({ where: { userId, project: { teamId } } }),
+    prisma.teamMember.deleteMany({ where: { teamId, userId } }),
+  ]);
   revalidatePath(`/teams/${teamId}/settings`);
 
   if (team && recipients.length > 0) {

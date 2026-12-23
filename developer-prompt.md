@@ -171,6 +171,7 @@ The sections above are the original build prompt. The live application has since
 
 ### Project / team integrity rules
 - Project names are unique per team (`@@unique([teamId, name])`), enforced both at the DB level and with a friendly pre-check error in `createProject`/`updateProject`.
+- A project has exactly one lead (`Project.leadId`), who may be someone other than its creator, and any number of members. The lead and members must belong to the project's team; pickers offer only team members and the server rejects anyone else. Changing the lead makes the new one a project member and keeps the old one as a member. Removing someone from a team also removes them from its projects, and is refused while they lead one.
 - In the New Project form, the Project Lead and Members pickers are mutually exclusive: picking someone as lead removes them from the members list and vice versa (the backend still always includes the lead as an ADMIN project member under the hood).
 - The Team Settings "Team lead" dropdown lists every workspace user, not just existing team members (matching what the backend already allowed).
 

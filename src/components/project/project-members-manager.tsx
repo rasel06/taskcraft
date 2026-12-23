@@ -5,32 +5,32 @@ import { toast } from "sonner";
 import { X } from "lucide-react";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
-import { addProjectMember, removeProjectMember, updateProjectMemberRole } from "@/actions/projects";
+import { addProjectMember, removeProjectMember } from "@/actions/projects";
 import type { UserLite } from "@/lib/types";
 
 interface Member {
   userId: string;
-  role: string;
   user: UserLite;
 }
 
 export function ProjectMembersManager({
   projectId,
   members,
-  allUsers,
+  teamUsers,
   leadId,
   canManage,
   currentUserId,
 }: {
   projectId: string;
   members: Member[];
-  allUsers: UserLite[];
+  // Members of the project's team: the only people who can be added.
+  teamUsers: UserLite[];
   leadId: string;
   canManage: boolean;
   currentUserId: string;
 }) {
   const memberIds = new Set(members.map((m) => m.userId));
-  const addable = allUsers.filter((u) => !memberIds.has(u.id));
+  const addable = teamUsers.filter((u) => !memberIds.has(u.id));
 
   async function add(userId: string) {
     try {
@@ -47,15 +47,6 @@ export function ProjectMembersManager({
       toast.success("Member removed");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to remove member");
-    }
-  }
-
-  async function setRole(userId: string, role: string) {
-    try {
-      await updateProjectMemberRole(projectId, userId, role as "ADMIN" | "MEMBER");
-      toast.success("Role updated");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update role");
     }
   }
 
@@ -77,6 +68,11 @@ export function ProjectMembersManager({
           </SelectContent>
         </Select>
       )}
+      {canManage && (
+        <p className="text-xs text-faint-foreground">
+          Only members of the project&apos;s team can be added. Change the lead under General.
+        </p>
+      )}
       <ul className="flex flex-col gap-1">
         {members.map((m) => (
           <li
@@ -85,21 +81,10 @@ export function ProjectMembersManager({
           >
             <UserAvatar user={m.user} className="h-6 w-6" />
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm text-foreground">
-                {m.user.name}
-                {m.userId === leadId && <span className="ml-1.5 text-xs text-faint-foreground">(Lead)</span>}
-              </div>
+              <div className="truncate text-sm text-foreground">{m.user.name}</div>
               <div className="truncate text-xs text-muted-foreground">{m.user.email}</div>
             </div>
-            <Select value={m.role} onValueChange={(v) => setRole(m.userId, v)} disabled={!canManage}>
-              <SelectTrigger className="h-7 w-auto gap-1.5 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ADMIN">Admin</SelectItem>
-                <SelectItem value="MEMBER">Member</SelectItem>
-              </SelectContent>
-            </Select>
+            <span className="text-xs text-muted-foreground">{m.userId === leadId ? "Lead" : "Member"}</span>
             {canManage && m.userId !== leadId && m.userId !== currentUserId && (
               <button onClick={() => remove(m.userId)} className="text-faint-foreground hover:text-red-400">
                 <X className="h-3.5 w-3.5" />

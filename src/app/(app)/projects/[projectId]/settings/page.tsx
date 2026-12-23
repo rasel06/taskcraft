@@ -19,6 +19,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
           user: { select: { id: true, name: true, email: true, avatarUrl: true, role: { select: { id: true, name: true } } } },
         },
       },
+      team: { select: { members: { select: { userId: true } } } },
       _count: { select: { issues: true } },
     },
   });
@@ -54,8 +55,8 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
             <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Members</h2>
             <ProjectMembersManager
               projectId={project.id}
-              members={project.members.map((m) => ({ userId: m.userId, role: m.role, user: m.user }))}
-              allUsers={await getAllUsers()}
+              members={project.members.map((m) => ({ userId: m.userId, user: m.user }))}
+              teamUsers={(await getAllUsers()).filter((u) => project.team.members.some((m) => m.userId === u.id))}
               leadId={project.leadId}
               canManage={canManage}
               currentUserId={user?.id ?? ""}

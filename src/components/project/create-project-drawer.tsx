@@ -126,6 +126,18 @@ export function CreateProjectDrawer({
   const [createMore, setCreateMore] = React.useState(false);
   const nameRef = React.useRef<HTMLInputElement>(null);
 
+  // The lead and members come from the project's team. When editing, people
+  // already on the project stay listed.
+  const eligibleIds = new Set([...(teams.find((t) => t.id === teamId)?.memberIds ?? []), ...(project?.memberIds ?? [])]);
+  const eligibleUsers = users.filter((u) => eligibleIds.has(u.id));
+
+  function changeTeam(id: string) {
+    const nextIds = teams.find((t) => t.id === id)?.memberIds ?? [];
+    setTeamId(id);
+    if (!nextIds.includes(leadId)) setLeadId("");
+    setMemberIds(memberIds.filter((m) => nextIds.includes(m)));
+  }
+
   function resetFields() {
     setName("");
     setDescription("");
@@ -286,7 +298,7 @@ export function CreateProjectDrawer({
 
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-5">
           <section className="flex flex-col gap-3">
-            <Select value={teamId} onValueChange={setTeamId} disabled={isEdit}>
+            <Select value={teamId} onValueChange={changeTeam} disabled={isEdit}>
               <SelectTrigger className="h-8 w-auto min-w-40 gap-1.5 rounded-md border border-border bg-muted/30 text-xs">
                 <SelectValue placeholder="Choose a team..." />
               </SelectTrigger>
@@ -344,7 +356,7 @@ export function CreateProjectDrawer({
                   <SelectValue placeholder="Project lead" />
                 </SelectTrigger>
                 <SelectContent>
-                  {users
+                  {eligibleUsers
                     .filter((u) => !memberIds.includes(u.id))
                     .map((u) => (
                       <SelectItem key={u.id} value={u.id} icon={<UserAvatar user={u} className="h-4 w-4" />}>
@@ -362,7 +374,7 @@ export function CreateProjectDrawer({
                   <SelectValue placeholder={memberIds.length ? `${memberIds.length} member${memberIds.length === 1 ? "" : "s"}` : "Add members"} />
                 </SelectTrigger>
                 <SelectContent>
-                  {users
+                  {eligibleUsers
                     .filter((u) => u.id !== leadId)
                     .map((u) => (
                       <SelectItem key={u.id} value={u.id}>
