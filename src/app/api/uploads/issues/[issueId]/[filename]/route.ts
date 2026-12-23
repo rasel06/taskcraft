@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser, canAccessProject } from "@/lib/auth";
 import { parseIssueAttachments } from "@/lib/attachments";
 import { readUpload } from "@/lib/private-uploads";
+import { attachmentResponse } from "@/lib/attachment-response";
 
 export async function GET(
   _request: Request,
@@ -65,20 +66,7 @@ export async function GET(
   try {
     const file = await readUpload(attachment.url);
 
-    return new NextResponse(file, {
-      status: 200,
-      headers: {
-        "Content-Type": attachment.fileType || "application/octet-stream",
-
-        "Content-Length": String(file.length),
-
-        "Content-Disposition": `inline; filename="${encodeURIComponent(
-          attachment.fileName,
-        )}"`,
-
-        "Cache-Control": "private, no-store",
-      },
-    });
+    return attachmentResponse(file, attachment);
   } catch (error) {
     console.error("Failed to read issue attachment:", error);
 
