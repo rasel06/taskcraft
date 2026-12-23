@@ -1,6 +1,6 @@
 # Release checklist: CRUD permissions, login safety, due dates, Inbox and issue settings
 
-For whoever releases the `feat/settings-pages` branch, which includes `feat/permission-enforcement`, `feat/login-safety-audit`, `feat/due-dates` and `feat/inbox`, to production.
+For whoever releases the `main` branch to production. It includes the permissions, login safety, due dates, Inbox and settings pages work, up to commit `89809ac` or later.
 
 The new version ignores the old permission keys, so the database has to be prepared **before** the new app starts. The preparation only adds data, and the current app keeps working while you do it. People are only interrupted during step 6.
 
