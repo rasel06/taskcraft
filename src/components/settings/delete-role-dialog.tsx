@@ -16,7 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { deleteRole } from "@/actions/roles";
 
-export function DeleteRoleDialog({ roleId, name }: { roleId: string; name: string }) {
+export function DeleteRoleDialog({ roleId, name, memberCount }: { roleId: string; name: string; memberCount: number }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [pending, setPending] = React.useState(false);
@@ -38,19 +38,29 @@ export function DeleteRoleDialog({ roleId, name }: { roleId: string; name: strin
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <button className="text-muted-foreground hover:text-red-500" title="Delete role">
+        <Button variant="ghost" size="sm" title="Delete role" aria-label={`Delete ${name}`} className="hover:text-red-500">
           <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Delete {name}?</DialogTitle>
-          <DialogDescription>This can&apos;t be undone.</DialogDescription>
+          <DialogTitle>{memberCount > 0 ? `${name} is still in use` : `Delete ${name}?`}</DialogTitle>
+          <DialogDescription>
+            {memberCount > 0
+              ? `${memberCount === 1 ? "1 person has" : `${memberCount} people have`} this role. Give them another role on the Members page, then delete it.`
+              : "Nobody has this role. This can't be undone."}
+          </DialogDescription>
         </DialogHeader>
         <DialogFooter className="justify-end">
-          <Button variant="destructive" onClick={handleDelete} disabled={pending}>
-            {pending ? "Deleting..." : "Delete role"}
-          </Button>
+          {memberCount > 0 ? (
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              Close
+            </Button>
+          ) : (
+            <Button variant="destructive" onClick={handleDelete} disabled={pending}>
+              {pending ? "Deleting..." : "Delete role"}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -14,61 +14,62 @@ const IN_TEAM: readonly Scope[] = ["member", "all"];
 const OWN: readonly Scope[] = ["own"];
 const WORKSPACE: readonly Scope[] = ["all"];
 
-// "Member" always means any member of the record's team. "Own" is per resource.
+// "Member" always means any member of the record's team. `own` says whether records
+// can belong to someone; src/lib/grant-labels.ts describes what that covers.
 export const RESOURCES = {
   project: {
     label: "Projects",
-    own: "Projects they created; projects they lead can be read and edited, but not deleted",
+    own: true,
     actions: { create: IN_TEAM, read: EVERY, update: EVERY, delete: EVERY },
   },
   milestone: {
     label: "Milestones",
-    own: "Milestones in projects they created",
+    own: true,
     actions: { create: EVERY, update: EVERY, delete: EVERY },
   },
   issue: {
     label: "Issues",
-    own: "Issues they created, until someone else comments, or in projects and teams they lead",
+    own: true,
     actions: { create: IN_TEAM, update: EVERY, delete: EVERY },
   },
   comment: {
     label: "Comments",
-    own: "Comments they wrote",
+    own: true,
     actions: { create: IN_TEAM, update: OWN, delete: EVERY },
   },
   team: {
     label: "Teams",
-    own: "Teams they lead",
+    own: true,
     actions: { create: WORKSPACE, read: EVERY, update: EVERY, manage_members: EVERY },
   },
   cycle: {
     label: "Cycles",
-    own: "Cycles in teams they lead",
+    own: true,
     actions: { create: EVERY, update: EVERY, delete: EVERY },
   },
   member: {
     label: "Workspace members",
-    own: null,
+    own: false,
     actions: { create: WORKSPACE, read: WORKSPACE, update: WORKSPACE, delete: WORKSPACE, reset_password: WORKSPACE },
   },
   role: {
     label: "Roles",
-    own: null,
+    own: false,
     actions: { create: WORKSPACE, read: WORKSPACE, update: WORKSPACE, delete: WORKSPACE },
   },
   project_status: {
     label: "Project statuses",
-    own: null,
+    own: false,
     actions: { create: WORKSPACE, update: WORKSPACE, delete: WORKSPACE },
   },
   issue_status: {
     label: "Issue statuses",
-    own: null,
+    own: false,
     actions: { create: WORKSPACE, update: WORKSPACE, delete: WORKSPACE },
   },
   audit_log: {
     label: "Audit log",
-    own: null,
+    own: false,
     actions: { read: WORKSPACE },
   },
 } as const;

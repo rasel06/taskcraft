@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { RESOURCE_GROUPS, actionLabel, actionsOf, explainGrant, matchingPreset, summarizeResource } from "@/lib/grant-labels";
 import {
-  ACTION_KEYS, ADMIN_GRANTS, MANAGER_GRANTS, MEMBER_GRANTS, PRESETS, VIEWER_GRANTS, allowedScopes, coversGrants, isLockedRole,
+  RESOURCES, ACTION_KEYS, ADMIN_GRANTS, MANAGER_GRANTS, MEMBER_GRANTS, PRESETS, VIEWER_GRANTS, allowedScopes, coversGrants, isLockedRole,
   parseGrants, serializeGrants, setGrant, withRequiredReads,
 } from "@/lib/grants";
 
@@ -70,4 +71,22 @@ test("only the built-in Admin role is locked", () => {
   assert.ok(isLockedRole({ name: "Admin", isSystem: true }));
   assert.ok(!isLockedRole({ name: "Admin", isSystem: false }));
   assert.ok(!isLockedRole({ name: "Member", isSystem: true }));
+});
+
+test("the role editor offers and explains every action", () => {
+  const shown = RESOURCE_GROUPS.flatMap((g) => g.resources);
+  assert.deepEqual([...shown].sort(), Object.keys(RESOURCES).sort());
+  assert.deepEqual(shown.flatMap(actionsOf).sort(), [...ACTION_KEYS].sort());
+  for (const key of ACTION_KEYS) {
+    assert.ok(actionLabel(key), key);
+    if (allowedScopes(key).includes("own")) assert.notEqual(explainGrant(key, "own"), "Only their own", key);
+  }
+  for (const { name, grants } of PRESETS) assert.equal(matchingPreset(grants), name);
+});
+
+test("a role is summed up in plain words", () => {
+  assert.equal(summarizeResource("project", MEMBER_GRANTS), "View in their teams; edit and delete their own");
+  assert.equal(summarizeResource("member", ADMIN_GRANTS), "Create, view, edit, delete, and reset passwords");
+  assert.equal(summarizeResource("team", MEMBER_GRANTS), "View in their teams; edit and manage members in teams they lead");
+  assert.equal(summarizeResource("role", MEMBER_GRANTS), null);
 });
