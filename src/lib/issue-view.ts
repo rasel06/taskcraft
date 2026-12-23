@@ -16,6 +16,8 @@ export interface IssueView {
   dueDate: string | null;
   // In a completed or cancelled status.
   closed: boolean;
+  // Set when an open issue went without activity for longer than its priority allows.
+  quiet: { hours: number; limit: number } | null;
   assignees: { id: string; name: string; avatarUrl: string | null }[];
   attachments: IssueAttachment[];
   commentCount: number;

@@ -26,6 +26,8 @@ import { createIssue } from "@/actions/issues";
 import { callAction } from "@/lib/action-result";
 import { AttachmentGrid, AttachmentPickerButton, uploadStagedFiles, useStagedFiles } from "@/components/issue/issue-attachments";
 import { DueDatePicker } from "@/components/issue/due-date";
+import { LabelChips, LabelPicker, useIssueOptions } from "@/components/issue/labels";
+import { parseLabels } from "@/lib/labels";
 import { PRIORITIES } from "@/lib/constants";
 import { useProjectIssueStatuses, defaultIssueStatusName } from "@/components/shared/issue-statuses-context";
 import type { ProjectLite, UserLite } from "@/lib/types";
@@ -60,7 +62,8 @@ export function CreateIssueDialog({
   // workflow (nothing picked yet, or the project was switched).
   const effectiveStatus = statuses.some((s) => s.name === status) ? status : defaultIssueStatusName(statuses);
   const [dueDate, setDueDate] = React.useState<string | null>(null);
-  const [labelInput, setLabelInput] = React.useState("");
+  const { templates } = useIssueOptions();
+  const [templateId, setTemplateId] = React.useState("");
   const [labels, setLabels] = React.useState<string[]>([]);
   const { staged: stagedFiles, add: addFiles, remove: removeFile, clear: clearFiles } = useStagedFiles();
   const [uploading, setUploading] = React.useState(false);
@@ -69,7 +72,7 @@ export function CreateIssueDialog({
   function resetFields() {
     setTitle("");
     setDescription("");
-    setLabelInput("");
+    setTemplateId("");
     clearFiles();
     setError(null);
   }
@@ -84,10 +87,18 @@ export function CreateIssueDialog({
     setProjectId(defaultProjectId ?? "");
   }
 
-  function addLabel() {
-    const value = labelInput.trim();
-    if (value && !labels.includes(value)) setLabels([...labels, value]);
-    setLabelInput("");
+  // Fills in the template without touching what was typed. Switching templates
+  // replaces what the previous one filled in.
+  function applyTemplate(id: string) {
+    const next = templates.find((t) => t.id === id);
+    if (!next) return;
+    const last = templates.find((t) => t.id === templateId);
+    setTemplateId(id);
+    if (!title.trim() || title === last?.title) setTitle(next.title);
+    if (!description.trim() || description === last?.description) setDescription(next.description);
+    if (priority === PRIORITIES[0] || priority === last?.priority) setPriority(next.priority);
+    if (labels.length === 0 || labels.join(",") === last?.labels) setLabels(parseLabels(next.labels));
+    titleRef.current?.focus();
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -157,6 +168,7 @@ export function CreateIssueDialog({
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
             <FormError message={error} />
             <section className="flex flex-col gap-3">
+              <div className="flex flex-wrap gap-2">
               <Select
                 value={projectId}
                 onValueChange={(v) => {
@@ -177,6 +189,21 @@ export function CreateIssueDialog({
                   ))}
                 </SelectContent>
               </Select>
+              {templates.length > 0 && (
+                <Select value={templateId} onValueChange={applyTemplate}>
+                  <SelectTrigger aria-label="Template" className="h-8 w-auto gap-1.5 rounded-md border border-border bg-muted/30 text-xs">
+                    <SelectValue placeholder="Use a template" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {templates.map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              </div>
 
               <Input
                 ref={titleRef}
@@ -274,31 +301,9 @@ export function CreateIssueDialog({
 
             <section className="flex flex-col gap-2 border-t border-border pt-4">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Labels</h3>
-              <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1.5">
-                {labels.map((l) => (
-                  <Badge key={l} variant="indigo">
-                    {l}
-                    <button
-                      type="button"
-                      onClick={() => setLabels(labels.filter((x) => x !== l))}
-                      className="ml-0.5 hover:text-white"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </Badge>
-                ))}
-                <input
-                  value={labelInput}
-                  onChange={(e) => setLabelInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === ",") {
-                      e.preventDefault();
-                      addLabel();
-                    }
-                  }}
-                  placeholder={labels.length > 0 ? "Add another..." : "Add a label and press Enter"}
-                  className="h-6 min-w-32 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
-                />
+              <div className="flex flex-wrap items-center gap-1.5">
+                <LabelChips labels={labels.join(",")} />
+                <LabelPicker value={labels} onChange={setLabels} />
               </div>
             </section>
 

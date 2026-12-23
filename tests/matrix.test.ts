@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 import * as commentsActions from "@/actions/comments";
 import * as cyclesActions from "@/actions/cycles";
 import * as presetsActions from "@/actions/issue-status-presets";
+import * as issueOptionsActions from "@/actions/issue-options";
 import * as issuesActions from "@/actions/issues";
 import * as membersActions from "@/actions/members";
 import * as milestonesActions from "@/actions/milestones";
@@ -22,6 +23,7 @@ import { unwrap } from "./unwrap";
 const comments = unwrap(commentsActions);
 const cycles = unwrap(cyclesActions);
 const presets = unwrap(presetsActions);
+const issueOptions = unwrap(issueOptionsActions);
 const issues = unwrap(issuesActions);
 const members = unwrap(membersActions);
 const milestones = unwrap(milestonesActions);
@@ -61,6 +63,8 @@ function upload() {
   form.set("file", new File(["%PDF-1.4"], "a.pdf", { type: "application/pdf" }));
   return form;
 }
+
+const TEMPLATE = { title: "", description: "", priority: "High", labels: [] };
 
 const cases: Record<string, [Row, (w: World) => Promise<unknown>]> = {
   "open an issue's history": [READ, (w) => issues.getIssueTimeline(w.issue)],
@@ -126,6 +130,13 @@ const cases: Record<string, [Row, (w: World) => Promise<unknown>]> = {
   "preselect a status preset": [ADMIN_ONLY, (w) => presets.setIssueStatusPresetPreselected(w.preset, true)],
   "add a status preset to a project": [ADMIN_ONLY, (w) => presets.addIssueStatusPresetToProject(w.project, w.preset)],
   "delete a status preset": [ADMIN_ONLY, (w) => presets.deleteIssueStatusPreset(w.preset)],
+
+  "create a label": [ADMIN_ONLY, () => issueOptions.createLabel({ name: `${run}-${randomUUID().slice(0, 8)}`, color: "#112233" })],
+  "edit a label": [ADMIN_ONLY, (w) => issueOptions.updateLabel(w.label, { name: `${run}-${randomUUID().slice(0, 8)}`, color: "#445566" })],
+  "delete a label": [ADMIN_ONLY, (w) => issueOptions.deleteLabel(w.label)],
+  "create an issue template": [ADMIN_ONLY, () => issueOptions.createTemplate({ ...TEMPLATE, name: `${run}-${randomUUID()}` })],
+  "edit an issue template": [ADMIN_ONLY, (w) => issueOptions.updateTemplate(w.template, { ...TEMPLATE, name: `${run}-${randomUUID()}` })],
+  "delete an issue template": [ADMIN_ONLY, (w) => issueOptions.deleteTemplate(w.template)],
 };
 
 let otherProjectStatus = "";
@@ -156,18 +167,20 @@ async function build() {
     },
     include: { issueStatuses: { orderBy: { position: "asc" } }, milestones: true, issues: { orderBy: { number: "asc" }, include: { comments: true } } },
   });
-  const [cycle, role, projectStatus, preset, spare] = await Promise.all([
+  const [cycle, role, projectStatus, preset, spare, label, template] = await Promise.all([
     prisma.cycle.create({ data: { teamId: team.id, number: 1, startDate: new Date(0), targetDate: new Date(1) } }),
     prisma.workspaceRole.create({ data: { name: `role-${tag}`, permissions: "" } }),
     prisma.projectStatus.create({ data: { ...status(run), position: 900 } }),
     prisma.issueStatusPreset.create({ data: { ...status(run), position: 900 } }),
     prisma.user.create({ data: { name: tag, email: `${tag}@mx.invalid`, passwordHash: "x" } }),
+    prisma.issueLabel.create({ data: { name: tag } }),
+    prisma.issueTemplate.create({ data: { name: tag } }),
   ]);
   return {
     team: team.id, project: project.id, milestone: project.milestones[0].id, cycle: cycle.id,
     issue: project.issues[0].id, discussed: project.issues[1].id, comment: project.issues[0].comments[0].id,
     todo: project.issueStatuses[0].id, doing: project.issueStatuses[1].id,
-    role: role.id, projectStatus: projectStatus.id, preset: preset.id, spare: spare.id, otherProjectStatus,
+    role: role.id, projectStatus: projectStatus.id, preset: preset.id, spare: spare.id, label: label.id, template: template.id, otherProjectStatus,
   };
 }
 
@@ -190,6 +203,8 @@ async function snapshot(w: World) {
       prisma.user.findMany({ where: { email: { contains: run } }, orderBy: { id: "asc" }, select: { id: true, name: true, passwordHash: true } }),
       prisma.projectStatus.findMany({ where: { name: { contains: run } }, orderBy: { id: "asc" } }),
       prisma.issueStatusPreset.findMany({ where: { name: { contains: run } }, orderBy: { id: "asc" } }),
+      prisma.issueLabel.findMany({ where: { name: { contains: run } }, orderBy: { id: "asc" } }),
+      prisma.issueTemplate.findMany({ where: { name: { contains: run } }, orderBy: { id: "asc" } }),
       prisma.team.count({ where: { name: run } }),
     ])),
     null,
@@ -214,6 +229,8 @@ after(async () => {
   await prisma.workspaceRole.deleteMany({ where: { name: { contains: run } } });
   await prisma.projectStatus.deleteMany({ where: { name: { contains: run } } });
   await prisma.issueStatusPreset.deleteMany({ where: { name: { contains: run } } });
+  await prisma.issueLabel.deleteMany({ where: { name: { contains: run } } });
+  await prisma.issueTemplate.deleteMany({ where: { name: { contains: run } } });
   await prisma.$disconnect();
 });
 

@@ -47,6 +47,8 @@ import { updateIssue, deleteIssue } from "@/actions/issues";
 import { markIssueViewed } from "@/actions/comments";
 import { inboxChanged } from "@/components/inbox/use-unread-count";
 import { callAction } from "@/lib/action-result";
+import { LabelChips, LabelPicker } from "@/components/issue/labels";
+import { parseLabels } from "@/lib/labels";
 import { DueBadge, DueDatePicker } from "@/components/issue/due-date";
 import { dueState } from "@/lib/due-dates";
 import { isClosedCategory } from "@/lib/project-status";
@@ -138,7 +140,6 @@ export function IssueDetailModal({
   const [deleting, setDeleting] = React.useState(false);
   const { statuses } = useProjectIssueStatuses(issue.projectId);
   const [previewIndex, setPreviewIndex] = React.useState<number | null>(null);
-  const labels = issue.labels ? issue.labels.split(",").filter(Boolean) : [];
   const closed = isClosedCategory(statuses.find((s) => s.name === issue.status)?.category ?? "");
   const comments = issue.comments ?? [];
   const activity = issue.activity ?? [];
@@ -630,20 +631,14 @@ export function IssueDetailModal({
               </Property>
 
               <Property label="Labels" icon={<Tag className="h-3.5 w-3.5" />}>
-                {labels.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {labels.map((l) => (
-                      <span
-                        key={l}
-                        className="rounded-md border border-primary-soft-border bg-primary-soft-bg px-2 py-0.5 text-xs font-medium text-primary-soft-text"
-                      >
-                        {l}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <span className="text-xs text-faint-foreground">None</span>
-                )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <LabelChips labels={issue.labels} />
+                  {canEdit ? (
+                    <LabelPicker value={parseLabels(issue.labels)} onChange={(labels) => updateField({ labels }, "Failed to update labels")} />
+                  ) : (
+                    !issue.labels && <span className="text-xs text-faint-foreground">None</span>
+                  )}
+                </div>
               </Property>
 
               <Property label="Team">

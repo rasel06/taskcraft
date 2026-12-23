@@ -15,7 +15,7 @@ const ACTION_LABELS: Record<string, string> = {
 
 export const RESOURCE_GROUPS: { title: string; resources: Resource[] }[] = [
   { title: "Everyday work", resources: ["project", "issue", "comment", "milestone", "cycle", "team"] },
-  { title: "Administration", resources: ["member", "role", "project_status", "issue_status", "audit_log"] },
+  { title: "Administration", resources: ["member", "role", "project_status", "issue_status", "issue_label", "issue_template", "response_limit", "audit_log"] },
 ];
 
 export const PRESET_DESCRIPTIONS: Record<(typeof PRESETS)[number]["name"], string> = {

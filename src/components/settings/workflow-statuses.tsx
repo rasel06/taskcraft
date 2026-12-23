@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, Check, GripVertical, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, GripVertical, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -20,6 +20,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { FormError, RequiredMark } from "@/components/ui/form";
 import { ProjectStatusIcon } from "@/components/shared/project-status-icon";
 import { createStatus, updateStatus, deleteStatus, reorderStatuses, setDefaultStatus } from "@/actions/statuses";
+import { ColorPicker } from "@/components/settings/color-picker";
 import { callAction } from "@/lib/action-result";
 import {
   PROJECT_STATUS_CATEGORIES,
@@ -436,36 +437,7 @@ export function StatusFormDialog({
 
             <div className="space-y-1.5">
               <Label>Color</Label>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {PROJECT_STATUS_COLORS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    title={c}
-                    onClick={() => setColor(c)}
-                    className={cn(
-                      "flex h-6 w-6 items-center justify-center rounded-full ring-offset-2 ring-offset-background",
-                      color.toLowerCase() === c && "ring-2 ring-foreground",
-                    )}
-                    style={{ backgroundColor: c }}
-                  >
-                    {color.toLowerCase() === c && <Check className="h-3.5 w-3.5 text-white" />}
-                  </button>
-                ))}
-                <label
-                  title="Custom color"
-                  className="relative ml-1 flex h-6 cursor-pointer items-center gap-1 rounded-md border border-border px-1.5 text-[11px] text-muted-foreground hover:bg-muted"
-                >
-                  <span className="h-3 w-3 rounded-full" style={{ backgroundColor: preview.color }} />
-                  Custom
-                  <input
-                    type="color"
-                    value={preview.color}
-                    onChange={(e) => setColor(e.target.value)}
-                    className="absolute inset-0 cursor-pointer opacity-0"
-                  />
-                </label>
-              </div>
+              <ColorPicker value={color} onChange={setColor} />
             </div>
 
             <div className="flex items-center gap-2 rounded-md border border-dashed border-border px-3 py-2 text-sm">

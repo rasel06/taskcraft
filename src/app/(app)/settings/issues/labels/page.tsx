@@ -1,11 +1,15 @@
-import { LocalTextList } from "@/components/settings/local-text-list";
+import { LabelManager } from "@/components/settings/issue-options";
+import { getCurrentUser } from "@/lib/auth";
+import { getIssueOptions, getLabelUsage } from "@/lib/data";
+import { statusAccess } from "@/lib/policy";
 
-export default function IssueLabelsPage() {
+export default async function IssueLabelsPage() {
+  const [user, { labels }, usage] = await Promise.all([getCurrentUser(), getIssueOptions(), getLabelUsage()]);
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-sm font-semibold text-foreground">Issue Labels</h1>
-      <p className="max-w-md text-sm text-muted-foreground">Suggested labels shown when tagging an issue.</p>
-      <LocalTextList storageKey="taskcraft.issueLabels" placeholder="e.g. bug" defaults={["bug", "feature", "chore"]} />
+      <p className="max-w-xl text-sm text-muted-foreground">Offered to everyone when labeling an issue. Boards can be filtered by label.</p>
+      <LabelManager labels={labels} usage={usage} access={statusAccess(user, "issue_label")} />
     </div>
   );
 }

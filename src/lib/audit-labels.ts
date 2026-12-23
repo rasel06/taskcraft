@@ -34,6 +34,8 @@ export const AUDIT_ACTIONS = {
   "milestone.deleted": { label: "Deleted a milestone", group: "deleted" },
   "cycle.deleted": { label: "Deleted a cycle", group: "deleted" },
   "status.deleted": { label: "Deleted a status", group: "deleted" },
+  "label.deleted": { label: "Deleted a label", group: "deleted" },
+  "template.deleted": { label: "Deleted an issue template", group: "deleted" },
 } as const satisfies Record<string, { label: string; group: AuditGroup }>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

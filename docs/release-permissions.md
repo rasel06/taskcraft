@@ -1,6 +1,6 @@
-# Release checklist: CRUD permissions, login safety, due dates and Inbox
+# Release checklist: CRUD permissions, login safety, due dates, Inbox and issue settings
 
-For whoever releases the `feat/inbox` branch, which includes `feat/permission-enforcement`, `feat/login-safety-audit` and `feat/due-dates`, to production.
+For whoever releases the `feat/settings-pages` branch, which includes `feat/permission-enforcement`, `feat/login-safety-audit`, `feat/due-dates` and `feat/inbox`, to production.
 
 The new version ignores the old permission keys, so the database has to be prepared **before** the new app starts. The preparation only adds data, and the current app keeps working while you do it. People are only interrupted during step 6.
 
@@ -92,6 +92,7 @@ tools npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel p
 - on `Issue`: `ADD COLUMN "dueDate"` and its index
 - `CREATE TABLE "AuditEvent"` and its two indexes
 - `CREATE TABLE "Notification"` and `"NotificationMute"`, with one index and six foreign keys
+- `CREATE TABLE` for `"IssueLabel"`, `"IssueTemplate"` and `"ResponseLimit"`, and two unique indexes
 
 **Stop if there is any `DROP` or any other table**: production then differs from what this release was tested with.
 
@@ -190,6 +191,7 @@ In the browser:
 - [ ] **Project lead who isn't the creator:** can edit the project, but has no "Danger zone" in its settings.
 - [ ] **Project creator:** has the "Danger zone". Don't delete anything to test it.
 - [ ] Assigning someone an issue shows up in their Inbox, with a number in the sidebar.
+- [ ] **Admin:** can add a label under Settings → Issues → Labels. If not, step 5 was skipped or ran with an older tools image.
 - [ ] An issue can be given a due date, and its card shows the date.
 - [ ] An attachment uploaded before the release opens, and a new one can be uploaded.
 - [ ] Someone added to a team in step 5 can open their project.

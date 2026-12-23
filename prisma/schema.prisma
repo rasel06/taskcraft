@@ -419,3 +419,31 @@ model IssueLastView {
 
   @@unique([issueId, userId])
 }
+
+// The workspace's shared labels. Issue.labels and IssueTemplate.labels store
+// label *names*, comma-separated, so a rename is carried over by the server
+// action. Issues may also carry names that aren't listed here.
+model IssueLabel {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  color     String   @default("#6366f1")
+  createdAt DateTime @default(now())
+}
+
+// What a new issue can start from.
+model IssueTemplate {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  title       String   @default("")
+  description String   @default("")
+  priority    String   @default("No priority")
+  labels      String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// Hours an open issue of this priority may go without activity. No row, no limit.
+model ResponseLimit {
+  priority String @id
+  hours    Int
+}

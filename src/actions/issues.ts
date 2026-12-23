@@ -28,6 +28,7 @@ import { dispatchNotification, issueRecipients, appUrl } from "@/lib/notify";
 
 import { getIssueStatuses, getActivityReferenceNames } from "@/lib/data";
 
+import { cleanLabels } from "@/lib/label-names";
 import { fromDay, isDay, toDay } from "@/lib/due-dates";
 
 import { formatIssueChanges, type FieldChange } from "@/lib/notify/format";
@@ -236,6 +237,8 @@ export const createIssue = reportErrors(async function (input: CreateIssueInput)
 
   const dueDate = parseDueDate(input.dueDate);
 
+  const labels = await cleanLabels(input.labels ?? []);
+
   const issue = await prisma.$transaction(async (tx) => {
     const team = await tx.team.update({
       where: {
@@ -271,7 +274,7 @@ export const createIssue = reportErrors(async function (input: CreateIssueInput)
 
         dueDate,
 
-        labels: (input.labels ?? []).join(","),
+        labels,
 
         attachments: serializeIssueAttachments(
           sanitizeAttachments(input.attachments),
@@ -487,7 +490,7 @@ export const updateIssue = reportErrors(async function (
   }
 
   if (labels !== undefined) {
-    data.labels = labels.join(",");
+    data.labels = await cleanLabels(labels);
   }
 
   if (attachments !== undefined) {

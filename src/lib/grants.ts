@@ -67,6 +67,21 @@ export const RESOURCES = {
     own: false,
     actions: { create: WORKSPACE, update: WORKSPACE, delete: WORKSPACE },
   },
+  issue_label: {
+    label: "Issue labels",
+    own: false,
+    actions: { create: WORKSPACE, update: WORKSPACE, delete: WORKSPACE },
+  },
+  issue_template: {
+    label: "Issue templates",
+    own: false,
+    actions: { create: WORKSPACE, update: WORKSPACE, delete: WORKSPACE },
+  },
+  response_limit: {
+    label: "SLAs",
+    own: false,
+    actions: { update: WORKSPACE },
+  },
   audit_log: {
     label: "Audit log",
     own: false,

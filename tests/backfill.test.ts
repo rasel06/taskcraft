@@ -39,6 +39,15 @@ test("a role keeps its old keys, never loses a Member default, and is only conve
   assert.equal(parseGrants(backfill.withGrants({ name: "Admin", isSystem: false, permissions: "" }))["role.update"], undefined);
 });
 
+test("the built-in Admin role gets permissions added later, a custom role doesn't", () => {
+  const permissions = "manage_roles,project.create:all,role.update:all";
+  const admin = backfill.withGrants({ name: "Admin", isSystem: true, permissions });
+  assert.ok(admin.startsWith(permissions));
+  assert.deepEqual(parseGrants(admin), ADMIN_GRANTS);
+  assert.equal(backfill.withGrants({ name: "Admin", isSystem: true, permissions: admin }), admin);
+  assert.equal(backfill.withGrants({ name: "Admin", isSystem: false, permissions }), permissions);
+});
+
 test("reads the creator from notifications only when unambiguous", () => {
   const users = [{ id: "1", name: "A & B" }, { id: "2", name: "Twin" }, { id: "3", name: "Twin" }, { id: "4", name: "C" }];
   const from = (name: string) => `📁 *New Project*\n_x_\n\n👤 ${name}  ·  🔗 <http://x|Open>`;

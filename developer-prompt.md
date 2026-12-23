@@ -85,7 +85,7 @@ Follow this structured, step-by-step development guide. Generate complete, robus
    - Global Search input triggering a command-menu style Search Modal.
    - Core Pages: Inbox, My Issues, Views, Roadmaps.
    - Dynamic Teams list (loaded from SQLite) with sub-menus: "Issues", "Cycles", "Roadmaps", "Settings".
-   - Administration section: "Invite people", "Connect GitHub" integration link.
+   - Administration section: "Invite people".
 3. Use a zinc-950 dark theme background (`bg-zinc-950`, border colors `border-zinc-800`, text colors `text-zinc-400` with high-contrast active states `text-zinc-100`).
 
 ### STEP 2: Team Creation & Management Settings (The Admin Portal)
@@ -97,9 +97,8 @@ Follow this structured, step-by-step development guide. Generate complete, robus
    - Sidebar settings hierarchy:
      - Personal: Profile, Notifications, Preferences, Security, Agent Personalization.
      - Issues: Labels, Templates, SLAs.
-     - Projects: Labels, Templates, Statuses, Updates.
-     - Workspace: Members, Teams, Billing, Integrations.
-     - Features toggle matrix (AI & Agents, Initiatives, Documents, Customer requests, Releases).
+     - Projects: Statuses.
+     - Workspace: Members, Teams, Roles, Integrations.
 
 ### STEP 3: Multi-Stage Project Creator Drawer / Modal (Requirements 1 & 3)
 1. Build the "New Project" creation modal. It must look like a high-fidelity sliding drawer or absolute-centered layout.
@@ -157,6 +156,14 @@ Begin by generating the Prisma Database Schema, database seeding script (populat
 ## Implemented Beyond Original Scope
 
 The sections above are the original build prompt. The live application has since grown past it. This section documents what actually exists today, so this file stays a trustworthy reference rather than a stale spec.
+
+### Issue labels, templates and SLAs
+- Managed at Settings → Issues, each with its own permissions (`issue_label`, `issue_template`, `response_limit`), which only Admin has at first. The actions are in `src/actions/issue-options.ts`.
+- `Issue.labels` stores label names. `IssueLabel` is the shared list with colors; people may still type other names, shown with a gray dot. `cleanLabels()` tidies what is saved and uses the shared spelling. Renaming a shared label renames it on issues and templates; deleting it leaves issues as they are.
+- `IssueTemplate` fills title, description, priority and labels in the New issue dialog, without replacing what was typed.
+- `ResponseLimit` holds hours per priority. An open issue whose last activity (change or comment) is older gets a "No activity for…" badge and can be filtered. It is worked out when a list is loaded, around the clock, weekends included. Nobody is notified.
+- Boards can be filtered by label.
+- When adding a permission, also add it to `ADMIN` in `scripts/backfill-permissions.js`: running that script gives it to the built-in Admin role, which can't be edited.
 
 ### Inbox
 - Every notification goes to the Inbox (`Notification`, one row per person) and, where connected, to chat. All of it passes through `dispatchNotification()` in `src/lib/notify/index.ts`; callers say what each person's Inbox reads.

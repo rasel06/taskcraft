@@ -6,6 +6,8 @@ import { StatusIcon } from "@/components/shared/status-icon";
 import { PriorityBadge, priorityStyle } from "@/components/shared/priority-icon";
 import { AssigneeAvatars } from "@/components/shared/assignee-avatars";
 import { DueBadge } from "@/components/issue/due-date";
+import { LabelChips } from "@/components/issue/labels";
+import { QuietBadge } from "@/components/issue/quiet-badge";
 import { cn, formatDate } from "@/lib/utils";
 import type { IssueView } from "@/lib/issue-view";
 
@@ -26,6 +28,8 @@ export function IssueRow({ issue, showProject }: { issue: IssueView; showProject
         <PriorityBadge priority={issue.priority} />
       </span>
       <span className="min-w-0 flex-1 truncate text-foreground">{issue.title}</span>
+      <LabelChips labels={issue.labels} max={2} className="hidden shrink-0 lg:flex" />
+      <QuietBadge quiet={issue.quiet} />
       <DueBadge dueDate={issue.dueDate} closed={issue.closed} />
       {issue.attachments.length > 0 && (
         <span className="flex shrink-0 items-center gap-0.5 text-xs text-faint-foreground" title={issue.attachments.map((x) => x.fileName).join("\n")}>

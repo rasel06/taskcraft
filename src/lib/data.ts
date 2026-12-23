@@ -13,6 +13,7 @@ import {
 } from "@/lib/project-status";
 import type { TeamWithProjects, UserLite, ProjectOverview, CycleOverview, CycleStatus } from "@/lib/types";
 import type { IssueView } from "@/lib/issue-view";
+import type { IssueOptions } from "@/lib/labels";
 
 type AuthUser = { id: string; role?: { permissions: string } | null } | null;
 
@@ -47,18 +48,63 @@ type RawIssue = {
 };
 
 async function toIssueViews(issues: RawIssue[], user: AuthUser): Promise<IssueView[]> {
-  const [editable, isClosed] = await Promise.all([
+  const [editable, isClosed, limits] = await Promise.all([
     prisma.issue.findMany({
       where: { id: { in: issues.map((i) => i.id) }, AND: issueWhere(user, "issue.update") },
       select: { id: true },
     }),
     getClosedIssueStatusLookup(issues.map((i) => i.projectId)),
+    getResponseLimits(),
   ]);
   const editableIds = new Set(editable.map((i) => i.id));
-  return issues.map((i) => toIssueView(i, editableIds.has(i.id), isClosed(i.projectId, i.status), user?.id));
+  const quiet = await getQuietIssues(
+    issues.filter((i) => limits[i.priority] && !isClosed(i.projectId, i.status)),
+    limits,
+  );
+  return issues.map((i) => ({
+    ...toIssueView(i, editableIds.has(i.id), user?.id),
+    closed: isClosed(i.projectId, i.status),
+    quiet: quiet.get(i.id) ?? null,
+  }));
 }
 
-function toIssueView(issue: RawIssue, canEdit: boolean, closed: boolean, currentUserId?: string): IssueView {
+export async function getResponseLimits(): Promise<Record<string, number>> {
+  const rows = await prisma.responseLimit.findMany();
+  return Object.fromEntries(rows.map((r) => [r.priority, r.hours]));
+}
+
+// Which of these issues had no activity (changes or comments) for longer than allowed.
+async function getQuietIssues(issues: { id: string; priority: string; createdAt: Date }[], limits: Record<string, number>) {
+  const quiet = new Map<string, { hours: number; limit: number }>();
+  if (issues.length === 0) return quiet;
+  const latest = await prisma.issueActivity.groupBy({ by: ["issueId"], where: { issueId: { in: issues.map((i) => i.id) } }, _max: { createdAt: true } });
+  const lastActivity = new Map(latest.map((row) => [row.issueId, row._max.createdAt]));
+  for (const issue of issues) {
+    const since = lastActivity.get(issue.id) ?? issue.createdAt;
+    const hours = Math.floor((Date.now() - since.getTime()) / 3_600_000);
+    if (hours >= limits[issue.priority]) quiet.set(issue.id, { hours, limit: limits[issue.priority] });
+  }
+  return quiet;
+}
+
+// What the issue forms offer: the shared labels and the templates.
+export async function getIssueOptions(): Promise<IssueOptions> {
+  const [labels, templates] = await Promise.all([
+    prisma.issueLabel.findMany({ select: { id: true, name: true, color: true } }),
+    prisma.issueTemplate.findMany({ select: { id: true, name: true, title: true, description: true, priority: true, labels: true } }),
+  ]);
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+  return { labels: labels.sort(byName), templates: templates.sort(byName) };
+}
+
+// How many issues carry each label name.
+export async function getLabelUsage(): Promise<Record<string, number>> {
+  const rows = await prisma.$queryRaw<{ name: string; count: number }[]>`
+    SELECT name, count(*)::int AS count FROM "Issue", unnest(string_to_array(labels, ',')) AS name GROUP BY name`;
+  return Object.fromEntries(rows.map((r) => [r.name, r.count]));
+}
+
+function toIssueView(issue: RawIssue, canEdit: boolean, currentUserId?: string): Omit<IssueView, "closed" | "quiet"> {
   const latestComment = issue.comments[0];
   const lastViewedAt = (issue.lastViews || undefined)?.[0]?.viewedAt ?? null;
   const hasNewDiscussion =
@@ -79,7 +125,6 @@ function toIssueView(issue: RawIssue, canEdit: boolean, closed: boolean, current
     milestoneName: issue.milestone?.name ?? null,
     cycleId: issue.cycleId,
     dueDate: toDay(issue.dueDate),
-    closed,
     assignees: issue.assignees.map((a) => a.user),
     attachments: parseIssueAttachments(issue.attachments),
     commentCount: issue._count.comments,

@@ -43,7 +43,9 @@ import { updateIssue } from "@/actions/issues";
 import { addIssueStatusPresetToProject } from "@/actions/issue-status-presets";
 import { callAction } from "@/lib/action-result";
 import { ProjectStatusIcon } from "@/components/shared/project-status-icon";
+import { LabelDot } from "@/components/issue/labels";
 import { dueState } from "@/lib/due-dates";
+import { parseLabels } from "@/lib/labels";
 import { PRIORITIES } from "@/lib/constants";
 import { useProjectIssueStatuses, useIssueStatusColumns } from "@/components/shared/issue-statuses-context";
 import {
@@ -63,6 +65,7 @@ type Layout = "board" | "list";
 
 const DUE_FILTERS = { overdue: "Overdue", soon: "Due soon", none: "No due date" } as const;
 type DueFilter = keyof typeof DUE_FILTERS;
+const QUIET_FILTER = "Over time limit";
 
 const PRIORITY_RANK: Record<string, number> = { Urgent: 0, High: 1, Medium: 2, Low: 3, "No priority": 4 };
 
@@ -93,6 +96,10 @@ export function Board({
   const [dragIssueId, setDragIssueId] = React.useState<string | null>(null);
   const [priorityFilter, setPriorityFilter] = React.useState<string[]>([]);
   const [dueFilter, setDueFilter] = React.useState<DueFilter[]>([]);
+  const [labelFilter, setLabelFilter] = React.useState<string[]>([]);
+  const [quietOnly, setQuietOnly] = React.useState(false);
+  // Filters that are on stay listed, so they can be turned off again.
+  const labelNames = Array.from(new Set([...issues.flatMap((i) => parseLabels(i.labels)), ...labelFilter])).sort((a, b) => a.localeCompare(b));
   const { isCollapsed, toggle: toggleCollapsed, setMany: setCollapsed } = useCollapsedIssues();
   const project = useProjectIssueStatuses(projectId);
   const mergedColumns = useIssueStatusColumns(projectId ? [] : issues.map((i) => i.projectId));
@@ -129,6 +136,10 @@ export function Board({
     if (dueFilter.length > 0) {
       list = list.filter((i) => (dueFilter as string[]).includes(dueState(i)));
     }
+    if (labelFilter.length > 0) {
+      list = list.filter((i) => parseLabels(i.labels).some((l) => labelFilter.includes(l)));
+    }
+    if (quietOnly) list = list.filter((i) => i.quiet);
     list = [...list].sort((a, b) => {
       // Issues without a due date come last.
       if (orderBy === "due") return (a.dueDate ?? "9").localeCompare(b.dueDate ?? "9");
@@ -137,7 +148,7 @@ export function Board({
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
     return list;
-  }, [issues, search, orderBy, priorityFilter, dueFilter]);
+  }, [issues, search, orderBy, priorityFilter, dueFilter, labelFilter, quietOnly]);
 
   const groups = React.useMemo(() => {
     if (groupBy === "status") {
@@ -179,6 +190,10 @@ export function Board({
 
   function toggleDue(key: DueFilter) {
     setDueFilter((prev) => (prev.includes(key) ? prev.filter((x) => x !== key) : [...prev, key]));
+  }
+
+  function toggleLabel(name: string) {
+    setLabelFilter((prev) => (prev.includes(name) ? prev.filter((x) => x !== name) : [...prev, name]));
   }
 
   return (
@@ -228,6 +243,33 @@ export function Board({
                 {DUE_FILTERS[key]}
               </DropdownMenuCheckboxItem>
             ))}
+            {(quietOnly || issues.some((i) => i.quiet)) && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuCheckboxItem checked={quietOnly} onCheckedChange={setQuietOnly} onSelect={(e) => e.preventDefault()}>
+                  {QUIET_FILTER}
+                </DropdownMenuCheckboxItem>
+              </>
+            )}
+            {labelNames.length > 0 && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>Labels</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {labelNames.map((name) => (
+                  <DropdownMenuCheckboxItem
+                    key={name}
+                    checked={labelFilter.includes(name)}
+                    onCheckedChange={() => toggleLabel(name)}
+                    onSelect={(e) => e.preventDefault()}
+                  >
+                    <span className="flex items-center gap-2">
+                      <LabelDot name={name} /> {name}
+                    </span>
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
         <Select value={groupBy} onValueChange={(v) => setGroupBy(v as GroupBy)}>
@@ -287,7 +329,7 @@ export function Board({
         <span className="text-xs text-faint-foreground">{filtered.length} issues</span>
       </div>
 
-      {priorityFilter.length + dueFilter.length > 0 && (
+      {(quietOnly || priorityFilter.length + dueFilter.length + labelFilter.length > 0) && (
         <div className="flex flex-wrap items-center gap-1.5">
           {priorityFilter.map((p) => (
             <Badge key={p} variant="indigo" className="gap-1">
@@ -305,10 +347,24 @@ export function Board({
               </button>
             </Badge>
           ))}
+          {[...(quietOnly ? [QUIET_FILTER] : []), ...labelFilter].map((name) => (
+            <Badge key={name} variant="indigo" className="gap-1">
+              {name}
+              <button
+                onClick={() => (labelFilter.includes(name) ? toggleLabel(name) : setQuietOnly(false))}
+                aria-label={`Remove filter ${name}`}
+                className="ml-0.5 hover:text-white"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </Badge>
+          ))}
           <button
             onClick={() => {
               setPriorityFilter([]);
               setDueFilter([]);
+              setLabelFilter([]);
+              setQuietOnly(false);
             }}
             className="text-xs text-faint-foreground hover:text-foreground">
             Clear

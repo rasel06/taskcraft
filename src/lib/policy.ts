@@ -20,8 +20,8 @@ export function hasGrant(user: PolicyUser, key: ActionKey): boolean {
   return scopeOf(user, key) !== undefined;
 }
 
-// Which of the status actions the role allows, for showing the matching controls.
-export function statusAccess(user: PolicyUser, resource: "project_status" | "issue_status") {
+// Which actions on a workspace-wide list the role allows, for showing the matching controls.
+export function statusAccess(user: PolicyUser, resource: "project_status" | "issue_status" | "issue_label" | "issue_template") {
   return {
     create: hasGrant(user, `${resource}.create`),
     update: hasGrant(user, `${resource}.update`),
@@ -100,7 +100,15 @@ export function commentWhere(user: PolicyUser, key: "comment.update" | "comment.
 
 type WorkspaceAction = Extract<
   ActionKey,
-  "team.create" | `member.${string}` | `role.${string}` | `project_status.${string}` | `issue_status.${string}` | `audit_log.${string}`
+  | "team.create"
+  | `member.${string}`
+  | `role.${string}`
+  | `project_status.${string}`
+  | `issue_status.${string}`
+  | `issue_label.${string}`
+  | `issue_template.${string}`
+  | `response_limit.${string}`
+  | `audit_log.${string}`
 >;
 
 // What each action is checked against. Creating is checked against the parent.

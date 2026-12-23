@@ -129,6 +129,9 @@ test("every server action refuses signed-out users and roles without grants", as
     reorderStatuses: ["project", []], deleteStatus: ["issue", "x", null, projectId],
     createIssueStatusPreset: [status], updateIssueStatusPreset: ["x", status], deleteIssueStatusPreset: ["x"],
     reorderIssueStatusPresets: [[]], setIssueStatusPresetPreselected: ["x", true], addIssueStatusPresetToProject: [projectId, "x"],
+    createLabel: [{ name: "x", color: "#112233" }], updateLabel: ["x", { name: "x", color: "#112233" }], deleteLabel: ["x"],
+    createTemplate: [{ name: "x", priority: "High", labels: [] }], updateTemplate: ["x", { name: "x", priority: "High", labels: [] }], deleteTemplate: ["x"],
+    setResponseLimit: ["Urgent", 24],
   };
   // These only ever touch the signed-in user's own account.
   const ownAccount = [

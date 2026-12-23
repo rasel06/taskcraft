@@ -25,8 +25,6 @@ const SECTIONS = [
   {
     title: "Projects",
     links: [
-      { href: "/settings/projects/labels", label: "Labels" },
-      { href: "/settings/projects/templates", label: "Templates" },
       { href: "/settings/projects/statuses", label: "Statuses" },
     ],
   },
@@ -34,13 +32,8 @@ const SECTIONS = [
     title: "Workspace",
     links: [
       { href: "/settings/roles", label: "Roles" },
-      { href: "/settings/billing", label: "Billing" },
       { href: "/settings/integrations", label: "Integrations" },
     ],
-  },
-  {
-    title: "",
-    links: [{ href: "/settings/features", label: "Features" }],
   },
 ];
 
@@ -49,10 +42,8 @@ export function SettingsNav({ canViewRoles }: { canViewRoles: boolean }) {
   return (
     <nav className="flex shrink-0 gap-4 overflow-x-auto border-b border-border p-3 md:w-56 md:flex-col md:overflow-y-auto md:overflow-x-hidden md:border-b-0 md:border-r md:p-4">
       {SECTIONS.map((section) => (
-        <div key={section.title || section.links[0].href} className="flex shrink-0 flex-col gap-0.5">
-          {section.title && (
-            <span className="px-2 pb-1 text-xs font-medium text-faint-foreground">{section.title}</span>
-          )}
+        <div key={section.title} className="flex shrink-0 flex-col gap-0.5">
+          <span className="px-2 pb-1 text-xs font-medium text-faint-foreground">{section.title}</span>
           <div className="flex gap-0.5 md:flex-col">
             {section.links.filter((link) => canViewRoles || link.href !== "/settings/roles").map((link) => {
               const active = pathname === link.href;

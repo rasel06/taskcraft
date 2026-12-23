@@ -50,7 +50,6 @@ The CRUD permissions release needs the database prepared before the new version 
 
 ## Notes
 
-- Settings pages under Personal/Issues/Projects (labels, templates, SLAs, notifications, etc.) are UI-only and persist to `localStorage` in your browser — there's no corresponding database model for them per the schema this app implements (User, Session, Team, Project, Milestone, Issue, TeamMember, ProjectMember). Profile, Members, Teams, and Security settings are real and backed by Postgres.
-- "Connect GitHub" and billing are honest placeholders (no OAuth app / payment provider wired up).
+- Settings are saved in the database, except theme and accent color, which stay in your browser. The two display switches under Preferences ("Compact issue rows", "Show full names") don't do anything yet.
 - Issue IDs (`FRO-12`) are generated atomically per team via `Team.issueCounter`.
 # taskcraft

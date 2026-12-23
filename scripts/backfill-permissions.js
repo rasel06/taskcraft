@@ -51,6 +51,9 @@ const ADMIN = {
   ...crud("role", "create", "read", "update", "delete"),
   ...crud("project_status", "create", "update", "delete"),
   ...crud("issue_status", "create", "update", "delete"),
+  ...crud("issue_label", "create", "update", "delete"),
+  ...crud("issue_template", "create", "update", "delete"),
+  ...crud("response_limit", "update"),
   ...crud("audit_log", "read"),
 };
 
@@ -84,7 +87,11 @@ function grantsFor(role) {
 }
 
 function withGrants(role) {
-  if (hasGrants(role.permissions)) return role.permissions;
+  if (hasGrants(role.permissions)) {
+    // The built-in Admin role can't be edited, so it gets newer permissions here.
+    const missing = isAdminRole(role) ? Object.entries(ADMIN).filter(([key]) => !entriesOf(role.permissions).some((e) => e.startsWith(`${key}:`))) : [];
+    return [role.permissions, ...missing.map(([key, scope]) => `${key}:${scope}`)].join(",");
+  }
   return [...entriesOf(role.permissions), ...Object.entries(grantsFor(role)).map(([key, scope]) => `${key}:${scope}`)].join(",");
 }
 
@@ -123,7 +130,7 @@ async function buildPlan(prisma) {
   const plan = { people: Object.fromEntries(users.map((u) => [u.id, u.name])), roles: [], usersWithoutRole: [], projects: [], outsiders: [] };
   const gains = [];
 
-  for (const role of roles.filter((r) => !hasGrants(r.permissions))) {
+  for (const role of roles.filter((r) => withGrants(r) !== r.permissions)) {
     plan.roles.push({ id: role.id, name: role.name, users: role._count.users, from: role.permissions, to: withGrants(role) });
   }
   for (const user of users.filter((u) => !u.roleId)) {

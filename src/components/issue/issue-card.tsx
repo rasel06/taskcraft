@@ -21,6 +21,8 @@ import {
   issueAttachmentUrl,
 } from "@/components/issue/issue-attachments";
 import { DueBadge } from "@/components/issue/due-date";
+import { LabelChips } from "@/components/issue/labels";
+import { QuietBadge } from "@/components/issue/quiet-badge";
 import { IssueTimelineButton } from "@/components/issue/issue-timeline";
 import type { IssueView } from "@/lib/issue-view";
 
@@ -89,6 +91,7 @@ export function IssueCard({
         <span className="min-w-0 flex-1 truncate text-xs text-foreground">
           {issue.title}
         </span>
+        <QuietBadge quiet={issue.quiet} compact />
         <DueBadge dueDate={issue.dueDate} closed={issue.closed} compact />
         <PriorityIcon priority={issue.priority} className="h-3.5 w-3.5" />
         <AssigneeAvatars users={issue.assignees} className="h-4 w-4" max={2} />
@@ -121,9 +124,11 @@ export function IssueCard({
           />
         )}
         <p className="line-clamp-2 text-sm text-foreground">{issue.title}</p>
-        {issue.dueDate && (
-          <span className="flex">
+        <LabelChips labels={issue.labels} />
+        {(issue.dueDate || issue.quiet) && (
+          <span className="flex flex-wrap gap-1.5">
             <DueBadge dueDate={issue.dueDate} closed={issue.closed} />
+            <QuietBadge quiet={issue.quiet} />
           </span>
         )}
         {showProject && (
