@@ -1,6 +1,5 @@
 import { ThemeToggle } from "@/components/theme-toggle";
 import { AccentPicker } from "@/components/accent-picker";
-import { LocalToggleList } from "@/components/settings/local-toggle-list";
 
 export default function PreferencesPage() {
   return (
@@ -14,13 +13,6 @@ export default function PreferencesPage() {
         <p className="text-sm text-foreground">Accent color</p>
         <AccentPicker />
       </div>
-      <LocalToggleList
-        storageKey="taskcraft.preferences"
-        items={[
-          { key: "compactRows", label: "Compact issue rows", description: "Tighter spacing in list views" },
-          { key: "fullNames", label: "Show full names", description: "Use full names instead of initials where space allows" },
-        ]}
-      />
     </div>
   );
 }

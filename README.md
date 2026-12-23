@@ -50,6 +50,6 @@ The CRUD permissions release needs the database prepared before the new version 
 
 ## Notes
 
-- Settings are saved in the database, except theme and accent color, which stay in your browser. The two display switches under Preferences ("Compact issue rows", "Show full names") don't do anything yet.
+- Settings are saved in the database, except theme and accent color, which stay in your browser.
 - Issue IDs (`FRO-12`) are generated atomically per team via `Team.issueCounter`.
 # taskcraft
