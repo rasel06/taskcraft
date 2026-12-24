@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { containsText, prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { projectWhere } from "@/lib/policy";
 
@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
 
   const user = await getCurrentUser();
 
-  const matches = { contains: q, mode: "insensitive" as const };
+  const matches = containsText(q);
   const readable = projectWhere(user, "project.read");
 
   if (q.length === 0 && !projectFilter && !teamFilter) {

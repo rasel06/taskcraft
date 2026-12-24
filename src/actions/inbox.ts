@@ -26,6 +26,6 @@ export const setNotificationPreference = reportErrors(async function (channel: N
   if (!NOTIFICATION_CHANNELS.includes(channel) || !NOTIFICATION_KINDS.some((k) => k.key === kind)) throw new UserError("Unknown notification setting");
   const mute = { userId: user.id, channel, kind };
   if (enabled) await prisma.notificationMute.deleteMany({ where: mute });
-  else await prisma.notificationMute.createMany({ data: [mute], skipDuplicates: true });
+  else await prisma.notificationMute.upsert({ where: { userId_channel_kind: mute }, create: mute, update: {} });
   revalidatePath("/settings/notifications");
 });

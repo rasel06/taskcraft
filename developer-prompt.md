@@ -158,7 +158,7 @@ Begin by generating the Prisma Database Schema, database seeding script (populat
 The sections above are the original build prompt. The live application has since grown past it. This section documents what actually exists today, so this file stays a trustworthy reference rather than a stale spec.
 
 ### Current state
-- The original prompt says SQLite; the app runs on PostgreSQL. Schema changes are applied with `prisma db push`, and there are no migration files yet. Restart `next dev` after `prisma generate`.
+- The original prompt says SQLite; the app runs on PostgreSQL. For local use without PostgreSQL, set `DATABASE_URL="file:./dev.db"` and run `npm run db:sqlite`, again after every schema change; run `npx prisma generate` when going back to PostgreSQL. Schema changes are applied with `prisma db push`, and there are no migration files yet. Restart `next dev` after `prisma generate`.
 - `main` holds everything described here. Updating production needs the steps in `docs/release-permissions.md`.
 - The user manual is `public/docs/user-manual.html`, opened from the question mark in the sidebar. Update it whenever a change alters what people see or may do.
 - Settings has Profile, Notifications, Preferences, Security, Labels, Templates, SLAs, Statuses, Roles and Integrations. Members, Teams, Reports and Audit Log are pages of their own in the sidebar.

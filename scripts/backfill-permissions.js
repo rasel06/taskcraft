@@ -234,8 +234,13 @@ async function main() {
   const { PrismaClient } = require("@prisma/client");
   const prisma = new PrismaClient();
   try {
-    const [{ name }] = await prisma.$queryRaw`SELECT current_database()::text AS name`;
-    console.log(`Database: ${name}`);
+    const url = process.env.DATABASE_URL ?? "";
+    if (url.startsWith("file:")) {
+      console.log(`Database: ${url}`);
+    } else {
+      const [{ name }] = await prisma.$queryRaw`SELECT current_database()::text AS name`;
+      console.log(`Database: ${name}`);
+    }
 
     if (applyFile) {
       const { done, skipped } = await applyPlan(prisma, JSON.parse(fs.readFileSync(applyFile, "utf8")));

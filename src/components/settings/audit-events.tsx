@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { AUDIT_ACTIONS, AUDIT_GROUPS, actionsInGroup, type AuditAction, type AuditChange, type AuditGroup } from "@/lib/audit-labels";
 import { SCOPE_LABELS, actionName } from "@/lib/grant-labels";
 import { ACTION_KEYS, type ActionKey, type Scope } from "@/lib/grants";
-import { prisma } from "@/lib/prisma";
+import { containsText, prisma } from "@/lib/prisma";
 
 const PAGE_SIZE = 50;
 
@@ -27,7 +27,7 @@ function describe({ field, from, to }: AuditChange) {
 }
 
 export async function AuditEvents({ q, group, page }: { q: string; group: AuditGroup | null; page: number }) {
-  const contains = { contains: q, mode: "insensitive" as const };
+  const contains = containsText(q);
   const where: Prisma.AuditEventWhereInput = {
     ...(group ? { action: { in: actionsInGroup(group) } } : {}),
     ...(q ? { OR: [{ actorName: contains }, { targetName: contains }] } : {}),

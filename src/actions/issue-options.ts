@@ -8,7 +8,7 @@ import { authorize } from "@/lib/auth";
 import { PRIORITIES } from "@/lib/constants";
 import { cleanLabels } from "@/lib/label-names";
 import { MAX_LABEL_LENGTH, sameName } from "@/lib/labels";
-import { prisma } from "@/lib/prisma";
+import { containsText, isSqlite, prisma } from "@/lib/prisma";
 import { isHexColor } from "@/lib/project-status";
 
 // The workspace's shared labels, issue templates and response limits, managed
@@ -40,9 +40,10 @@ async function renameEverywhere(tx: Prisma.TransactionClient, from: string, to: 
       .map((name) => (sameName(name, from) ? to : name))
       .filter((name, i, names) => names.findIndex((other) => sameName(other, name)) === i)
       .join(",");
-  const where = { labels: { contains: from, mode: "insensitive" as const } };
+  const where = { labels: containsText(from) };
   // Locked, so labels someone changes at this moment aren't overwritten.
-  await tx.$queryRaw`SELECT id FROM "Issue" WHERE labels <> '' ORDER BY id FOR UPDATE`;
+  // SQLite has no row locks, and only one writer at a time.
+  if (!isSqlite) await tx.$queryRaw`SELECT id FROM "Issue" WHERE labels <> '' ORDER BY id FOR UPDATE`;
   for (const issue of await tx.issue.findMany({ where, select: { id: true, labels: true, updatedAt: true } })) {
     const labels = renamed(issue.labels);
     // Not something that happened to the issue, so it keeps its place in lists.

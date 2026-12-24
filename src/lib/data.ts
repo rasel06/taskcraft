@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { isSqlite, prisma } from "@/lib/prisma";
 import { issueWhere, projectWhere, teamWhere } from "@/lib/policy";
 import { parseIssueAttachments } from "@/lib/attachments";
 import { toDay } from "@/lib/due-dates";
@@ -99,6 +99,13 @@ export async function getIssueOptions(): Promise<IssueOptions> {
 
 // How many issues carry each label name.
 export async function getLabelUsage(): Promise<Record<string, number>> {
+  if (isSqlite) {
+    const usage: Record<string, number> = {};
+    for (const { labels } of await prisma.issue.findMany({ where: { labels: { not: "" } }, select: { labels: true } })) {
+      for (const name of labels.split(",")) usage[name] = (usage[name] ?? 0) + 1;
+    }
+    return usage;
+  }
   const rows = await prisma.$queryRaw<{ name: string; count: number }[]>`
     SELECT name, count(*)::int AS count FROM "Issue", unnest(string_to_array(labels, ',')) AS name GROUP BY name`;
   return Object.fromEntries(rows.map((r) => [r.name, r.count]));

@@ -10,6 +10,7 @@
     "test": "node --env-file=.env --import ./tests/setup.mjs --test \"tests/*.test.ts\"",
     "db:seed": "node prisma/seed.js",
     "db:push": "prisma db push",
+    "db:sqlite": "node prisma/make-sqlite-schema.js && prisma db push --schema prisma/sqlite.schema.prisma",
     "db:backfill": "node --env-file=.env scripts/backfill-permissions.js",
     "db:studio": "prisma studio",
     "telegram:bot": "node --env-file=.env scripts/telegram-bot.js"
