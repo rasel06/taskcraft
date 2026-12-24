@@ -68,11 +68,15 @@ test("applying a plan writes only what was reviewed, and only once", async () =>
   const project = await prisma.project.create({
     data: { name: run, teamId: team.id, leadId: lead.id, members: { create: [{ userId: lead.id }, { userId: outsider.id }] } },
   });
+  const draft = await prisma.project.create({
+    data: { name: `${run}-draft`, isDraft: true, teamId: team.id, leadId: lead.id, members: { create: [{ userId: lead.id }] } },
+  });
   try {
     const { plan, gains } = await backfill.buildPlan(prisma);
     const untouched = await prisma.project.findUniqueOrThrow({ where: { id: project.id } });
     assert.equal(untouched.creatorId, null, "building a plan writes nothing");
-    assert.ok(gains.some((g: { name: string }) => g.name === noRole.name));
+    const gained = gains.filter((g: { name: string }) => g.name === noRole.name).map((g: { project: string }) => g.project);
+    assert.deepEqual(gained, [project.name], "a teammate will newly see the project, but not the draft");
 
     // Keep only this test's records; other test files share the database.
     const mine = {
@@ -97,9 +101,10 @@ test("applying a plan writes only what was reviewed, and only once", async () =>
     const second = await backfill.applyPlan(prisma, mine);
     assert.deepEqual([second.done.length, second.skipped.length], [0, 4]);
 
-    const canRead = async (id: string) =>
-      isAllowed(await prisma.user.findUnique({ where: { id }, include: { role: true } }), { action: "project.read", projectId: project.id });
+    const canRead = async (id: string, projectId = project.id) =>
+      isAllowed(await prisma.user.findUnique({ where: { id }, include: { role: true } }), { action: "project.read", projectId });
     assert.deepEqual(await Promise.all([creator, outsider, noRole, lead].map((u) => canRead(u.id))), [true, true, true, true]);
+    assert.equal(await canRead(noRole.id, draft.id), false, "the app hides the draft from teammates too");
   } finally {
     await prisma.team.delete({ where: { id: team.id } });
     await prisma.user.deleteMany({ where: { id: { in: [lead.id, creator.id, outsider.id, noRole.id] } } });

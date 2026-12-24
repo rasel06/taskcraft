@@ -155,8 +155,9 @@ async function buildPlan(prisma) {
       const old = entriesOf(role?.permissions ?? "");
       const before = inProject.has(user.id) || old.includes("view_all_teams") || old.includes("view_all_projects");
       const scope = readScope(withGrants(role ?? memberRole));
+      // Mirrors projectWhere in src/lib/policy.ts: a draft stays hidden from teammates who weren't added to it.
       const after =
-        scope === "all" || (!!scope && (creatorId === user.id || project.leadId === user.id)) || (scope === "member" && inTeam.has(user.id));
+        scope === "all" || (!!scope && (creatorId === user.id || project.leadId === user.id)) || (scope === "member" && inTeam.has(user.id) && (!project.isDraft || inProject.has(user.id)));
       if (inProject.has(user.id) && !inTeam.has(user.id)) {
         plan.outsiders.push({
           teamId: team.id, team: team.name, projectId: project.id, project: project.name, userId: user.id, name: user.name,
