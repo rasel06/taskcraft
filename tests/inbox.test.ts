@@ -61,7 +61,10 @@ beforeEach(async () => {
     data: { name: `${randomUUID()}-${run}`, teamId: team, leadId: ids.lead, creatorId: ids.lead, members: { create: [ids.lead, ids.mia].map((userId) => ({ userId })) } },
   })).id;
   await prisma.notificationMute.deleteMany({ where: { user: ours } });
-  await prisma.teamMember.createMany({ data: people.map((p) => ({ teamId: team, userId: ids[p] })), skipDuplicates: true });
+  for (const p of people) {
+    const key = { teamId: team, userId: ids[p] };
+    await prisma.teamMember.upsert({ where: { teamId_userId: key }, create: key, update: {} });
+  }
   await clear();
   sent = [];
 });
