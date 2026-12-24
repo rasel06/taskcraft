@@ -135,6 +135,6 @@ test("open issues without activity for too long are marked until something happe
     await assert.rejects(options.setResponseLimit("Sky", 5), /valid priority/);
   } finally {
     await prisma.responseLimit.deleteMany({ where: { priority: "Urgent" } });
-    await prisma.responseLimit.createMany({ data: saved, skipDuplicates: true });
+    for (const limit of saved) await prisma.responseLimit.upsert({ where: { priority: limit.priority }, create: limit, update: {} });
   }
 });
