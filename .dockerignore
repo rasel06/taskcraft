@@ -9,3 +9,26 @@ out
 
 .git
 .gitignore
+
+# Holds real staff details and the starting password; never put it in an image.
+prisma/seed.js
+prisma/*.db*
+
+# Permission backfill plans list staff names.
+backfill-plan*.json
+
+# Not needed to build or run the app. public/docs (the user manual) stays in.
+/docs
+/tests
+/temp
+/uploads
+/public/uploads
+/$SCRATCH
+/doc.text
+/*.md
+/.claude
+/.vscode
+/bun.lock
+/Dockerfile*
+/docker-compose*
+/compose-*.yml

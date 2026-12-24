@@ -2,6 +2,10 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  // The build already contains the compiled app; keep the source out of the image.
+  outputFileTracingExcludes: {
+    '/*': ['./src/**/*'],
+  },
   allowedDevOrigins: ['*'],
   reactStrictMode: false,
   experimental: {

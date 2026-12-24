@@ -1,6 +1,6 @@
 # Release checklist: CRUD permissions, login safety, due dates, Inbox and issue settings
 
-For whoever releases the `main` branch to production. It includes the permissions, login safety, due dates, Inbox, settings pages, draft projects, search and issue title work: commit `2534e70` or later.
+For whoever releases the `main` branch to production. It includes the permissions, login safety, due dates, Inbox, settings pages, draft projects, search and issue title work: commit `2534e70` or later. The build must also include the Next.js 16.5.3 upgrade, which closes critical security holes; `package.json` shows the version.
 
 The new version ignores the old permission keys, so the database has to be prepared **before** the new app starts. The preparation only adds data, and the current app keeps working while you do it. People are only interrupted during step 6.
 
@@ -23,6 +23,13 @@ export NEW=172.18.18.66:4040/mithun/taskcraft:v2-permissions
 docker build -t "$NEW" .
 docker build --target builder -t "$NEW-tools" .
 docker push "$NEW" && docker push "$NEW-tools"
+```
+
+- [ ] Neither image contains the seed file, which holds staff details and the starting password. Both commands must print nothing:
+
+```bash
+docker run --rm "$NEW" find /app -name seed.js -not -path "*/node_modules/*"
+docker run --rm "$NEW-tools" find /app -name seed.js -not -path "*/node_modules/*"
 ```
 
 - [ ] A time is agreed with the team. Allow for a short interruption in step 6.
