@@ -32,7 +32,7 @@ async function validateLabel(input: LabelInput, exceptId?: string) {
   return { name, color: input.color.toLowerCase() };
 }
 
-// Gives issues and templates carrying `from`, however it is capitalized, the name `to`.
+// Gives issues, templates and saved filters carrying `from`, however it is capitalized, the name `to`.
 async function renameEverywhere(tx: Prisma.TransactionClient, from: string, to: string) {
   const renamed = (csv: string) =>
     csv
@@ -52,6 +52,10 @@ async function renameEverywhere(tx: Prisma.TransactionClient, from: string, to: 
   for (const template of await tx.issueTemplate.findMany({ where, select: { id: true, labels: true } })) {
     const labels = renamed(template.labels);
     if (labels !== template.labels) await tx.issueTemplate.update({ where: { id: template.id }, data: { labels } });
+  }
+  for (const filter of await tx.savedFilter.findMany({ where, select: { id: true, labels: true } })) {
+    const labels = renamed(filter.labels);
+    if (labels !== filter.labels) await tx.savedFilter.update({ where: { id: filter.id }, data: { labels } });
   }
 }
 

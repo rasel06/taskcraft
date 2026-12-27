@@ -37,6 +37,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { BulkEditBar } from "@/components/board/bulk-edit-bar";
 import { ExportMenu } from "@/components/shared/export-menu";
+import { SavedFilters } from "@/components/board/saved-filters";
 import { SelectableIssue } from "@/components/board/selectable-issue";
 import { IssueCard } from "@/components/issue/issue-card";
 import { useCollapsedIssues } from "@/hooks/use-collapsed-issues";
@@ -53,6 +54,7 @@ import { dueState } from "@/lib/due-dates";
 import { parseLabels } from "@/lib/labels";
 import { MAX_BULK_ISSUES } from "@/lib/bulk-edit";
 import { PRIORITIES } from "@/lib/constants";
+import { DUE_FILTERS, GROUPS, ORDERS, type BoardSetup, type DueFilter, type GroupBy, type Layout, type OrderBy } from "@/lib/saved-filters";
 import { useProjectIssueStatuses, useIssueStatusColumns } from "@/components/shared/issue-statuses-context";
 import {
   DeleteStatusDialog,
@@ -65,12 +67,6 @@ import type { StatusAccess } from "@/lib/policy";
 import { cn } from "@/lib/utils";
 import type { IssueView } from "@/lib/issue-view";
 
-type GroupBy = "status" | "priority" | "assignee";
-type OrderBy = "created" | "due" | "priority" | "title";
-type Layout = "board" | "list";
-
-const DUE_FILTERS = { overdue: "Overdue", soon: "Due soon", none: "No due date" } as const;
-type DueFilter = keyof typeof DUE_FILTERS;
 const QUIET_FILTER = "Over time limit";
 
 const PRIORITY_RANK: Record<string, number> = { Urgent: 0, High: 1, Medium: 2, Low: 3, "No priority": 4 };
@@ -219,6 +215,17 @@ export function Board({
     };
   }
 
+  function applySetup(setup: BoardSetup) {
+    setSearch(setup.search);
+    setGroupBy(setup.groupBy);
+    setOrderBy(setup.orderBy);
+    setLayout(setup.layout);
+    setPriorityFilter(setup.priorities);
+    setDueFilter(setup.due);
+    setQuietOnly(setup.quiet);
+    setLabelFilter(setup.labels);
+  }
+
   function togglePriority(p: string) {
     setPriorityFilter((prev) => (prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p]));
   }
@@ -313,9 +320,9 @@ export function Board({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="status">Group: Status</SelectItem>
-            <SelectItem value="priority">Group: Priority</SelectItem>
-            <SelectItem value="assignee">Group: Assignee</SelectItem>
+            {Object.entries(GROUPS).map(([value, label]) => (
+              <SelectItem key={value} value={value}>Group: {label}</SelectItem>
+            ))}
           </SelectContent>
         </Select>
         <Select value={orderBy} onValueChange={(v) => setOrderBy(v as OrderBy)}>
@@ -324,12 +331,15 @@ export function Board({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="created">Order: Created</SelectItem>
-            <SelectItem value="due">Order: Due date</SelectItem>
-            <SelectItem value="priority">Order: Priority</SelectItem>
-            <SelectItem value="title">Order: Title</SelectItem>
+            {Object.entries(ORDERS).map(([value, label]) => (
+              <SelectItem key={value} value={value}>Order: {label}</SelectItem>
+            ))}
           </SelectContent>
         </Select>
+        <SavedFilters
+          setup={{ search, groupBy, orderBy, layout, priorities: priorityFilter, due: dueFilter, quiet: quietOnly, labels: labelFilter }}
+          onApply={applySetup}
+        />
         <div className="ml-auto flex items-center gap-1 rounded-md border border-input p-0.5">
           <button
             onClick={() => setLayout("board")}

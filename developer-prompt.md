@@ -165,7 +165,7 @@ The sections above are the original build prompt. The live application has since
 
 ### Planned next
 Nothing here is built yet. Each part starts only when it is asked for, and comes after the production release if possible.
-- Step 5: saved filters on boards, and subtasks with "blocked by". Saved filters and subtasks need new tables or columns.
+- Step 5: subtasks with "blocked by", which need new tables or columns.
 - Step 6: better reports and a dashboard.
 - With the release: an uploads volume, regular backups, versioned migrations and database indexes.
 
@@ -175,7 +175,7 @@ Nothing here is built yet. Each part starts only when it is asked for, and comes
 
 ### Issue labels, templates and SLAs
 - Managed at Settings → Issues, each with its own permissions (`issue_label`, `issue_template`, `response_limit`), which only Admin has at first. The actions are in `src/actions/issue-options.ts`.
-- `Issue.labels` stores label names. `IssueLabel` is the shared list with colors; people may still type other names, shown with a gray dot. `cleanLabels()` tidies what is saved and uses the shared spelling. Renaming a shared label renames it on issues and templates; deleting it leaves issues as they are.
+- `Issue.labels` stores label names. `IssueLabel` is the shared list with colors; people may still type other names, shown with a gray dot. `cleanLabels()` tidies what is saved and uses the shared spelling. Renaming a shared label renames it on issues, templates and saved filters; deleting it leaves issues as they are.
 - `IssueTemplate` fills title, description, priority and labels in the New issue dialog, without replacing what was typed.
 - `ResponseLimit` holds hours per priority. An open issue whose last activity (change or comment) is older gets a "No activity for…" badge and can be filtered. It is worked out when a list is loaded, around the clock, weekends included. Nobody is notified.
 - Boards can be filtered by label.
@@ -267,6 +267,11 @@ Nothing here is built yet. Each part starts only when it is asked for, and comes
 - Boards offer Excel, CSV and Print / PDF, reports Excel and CSV (they already had Print / PDF). The menu is `src/components/shared/export-menu.tsx`; `DataTable` shows it when given `exportAs`.
 - Files are made in the browser by `src/lib/export.ts` from the rows the page already has, after its search, filters and order. There is no export route, so there are no extra permissions to check; don't add columns the page's viewers may not see.
 - The Excel file is written without a library. Text is stored as text, and CSV cells that start like a formula get an apostrophe, so nothing typed into an issue can run in Excel.
+
+### Saved filters
+- "Saved" on any board keeps its search, filters, group, order and layout under a name. A saved filter belongs to one person and works on every board; there is no permission for it and no sharing. The menu is `src/components/board/saved-filters.tsx`, the actions are in `src/actions/saved-filters.ts`.
+- `BoardSetup` in `src/lib/saved-filters.ts` describes how a board is set up. Something new to filter by must be added there, to `readSetup()`, and to the board's `applySetup()`. `readSetup()` drops what it doesn't know, so older saved filters keep working.
+- Saving under a name that exists replaces that filter. Labels are in a column of their own so that renaming a label can reach them.
 
 ### Trash
 - Deleting an issue moves it out of `Issue` into `TrashedIssue`, whole, as JSON: its fields, assignees, activity, comments and views (`src/lib/trash.ts`). So queries on issues never need to leave out deleted ones. Projects, comments and everything else are still deleted for good.

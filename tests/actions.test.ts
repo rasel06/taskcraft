@@ -141,6 +141,7 @@ test("every server action refuses signed-out users and roles without grants", as
     "logout", "updateProfile", "changeOwnPassword", "markIssueViewed", "generateTelegramLinkCode", "disconnectTelegramAccount",
     "setTelegramNotifications", "sendSlackTestMessage", "setSlackUserId", "setSlackNotifications",
     "setNotificationRead", "markAllNotificationsRead", "setNotificationPreference",
+    "saveFilter", "deleteFilter",
   ];
 
   const found: Record<string, (...args: unknown[]) => Promise<unknown>> = {};

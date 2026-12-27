@@ -52,6 +52,7 @@ model User {
   notifications      Notification[]
   notificationsMade  Notification[]   @relation("NotificationActor")
   notificationMutes  NotificationMute[]
+  savedFilters       SavedFilter[]
 }
 
 // Short-lived one-time code used to link a Telegram chat to a TaskCraft
@@ -104,6 +105,21 @@ model NotificationMute {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([userId, channel, kind])
+}
+
+// A board's search, filters, group, order and layout, saved by a person for
+// themselves (src/lib/saved-filters.ts).
+model SavedFilter {
+  id     String @id @default(cuid())
+  userId String
+  name   String
+  // Label names separated by commas, like Issue.labels, so renaming reaches them.
+  labels String @default("")
+  setup  Json
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
 }
 
 // Permanent audit trail of every notification the app attempted to send,
