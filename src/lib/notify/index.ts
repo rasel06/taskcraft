@@ -52,7 +52,8 @@ export async function dispatchNotification(
   recipients: NotifiableUser[],
   message: NotifyMessage,
   context: NotifyContext,
-  options?: { skipSlack?: boolean; slackMentionOnly?: boolean },
+  // `only` is for bulk edits: an Inbox entry for each issue, but one chat message for all.
+  options?: { skipSlack?: boolean; slackMentionOnly?: boolean; only?: "inbox" | "chat" },
 ) {
   // The Slack channel is shared, so drafts are never posted there.
   let audience: Set<string> | null;
@@ -70,14 +71,17 @@ export async function dispatchNotification(
   let mutes: Awaited<ReturnType<typeof getMutes>>;
   try {
     mutes = await getMutes(inboxIds);
-    await addToInbox(
-      inboxIds.map((userId) => ({ userId, ...context.inbox(userId) })).filter((entry) => !mutes(entry.userId, "inbox", entry.kind)),
-      context,
-    );
+    if (options?.only !== "chat") {
+      await addToInbox(
+        inboxIds.map((userId) => ({ userId, ...context.inbox(userId) })).filter((entry) => !mutes(entry.userId, "inbox", entry.kind)),
+        context,
+      );
+    }
   } catch (err) {
     console.error("[notify] inbox failed:", err);
     mutes ??= () => false;
   }
+  if (options?.only === "inbox") return;
   recipients = recipients.filter((user) => !mutes(user.id, "chat", context.inbox(user.id).kind));
 
   const jobs: Promise<unknown>[] = [];

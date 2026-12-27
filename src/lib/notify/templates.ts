@@ -49,6 +49,40 @@ export function issueUpdatedMessage(opts: { issueId: string; actorName: string; 
   };
 }
 
+const LISTED_ISSUES = 20;
+
+// One message for everything a bulk edit changed in a project.
+export function issuesUpdatedMessage(opts: {
+  issueIds: string[];
+  projectName: string;
+  changes: { label: string; value: string }[];
+  actorName: string;
+  url: string;
+}): RenderedMessage {
+  const title = opts.issueIds.length === 1 ? "1 Issue Updated" : `${opts.issueIds.length} Issues Updated`;
+  const more = opts.issueIds.length - LISTED_ISSUES;
+  const list = opts.issueIds.slice(0, LISTED_ISSUES).join(", ") + (more > 0 ? ` and ${more} more` : "");
+  return {
+    color: ACTION_COLORS.update,
+    tg: composeTg({
+      emoji: "✏️",
+      title,
+      entity: escapeHtml(opts.projectName),
+      lines: [...opts.changes.map((c) => `${boldTg(c.label)}: ${escapeHtml(c.value)}`), escapeHtml(list)],
+      actorName: opts.actorName,
+      url: opts.url,
+    }),
+    slack: composeSlack({
+      emoji: "✏️",
+      title,
+      entity: escapeMrkdwn(opts.projectName),
+      lines: [...opts.changes.map((c) => `${boldSlack(c.label)}: ${escapeMrkdwn(c.value)}`), escapeMrkdwn(list)],
+      actorName: opts.actorName,
+      url: opts.url,
+    }),
+  };
+}
+
 export function projectCreatedMessage(opts: { projectName: string; actorName: string; url: string }): RenderedMessage {
   return {
     color: ACTION_COLORS.create,

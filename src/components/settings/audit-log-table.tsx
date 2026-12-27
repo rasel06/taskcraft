@@ -20,6 +20,7 @@ interface LogRow {
 const EVENT_LABELS: Record<string, string> = {
   issue_created: "Issue created",
   issue_updated: "Issue updated",
+  issues_updated: "Several issues updated",
   project_created: "Project created",
   project_updated: "Project updated",
   project_status_changed: "Project status changed",

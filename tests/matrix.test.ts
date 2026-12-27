@@ -89,6 +89,9 @@ const cases: Record<string, [Row, (w: World) => Promise<unknown>]> = {
   "upload to an issue": [TAKE_PART, (w) => issues.uploadIssueAttachment(w.project, upload())],
   "edit an issue": [[NOBODY, "LTA", TEAM, ANYONE], (w) => issues.updateIssue(w.issue, { title: "new" })],
   "edit an issue others discuss": [[NOBODY, "LT", TEAM, ANYONE], (w) => issues.updateIssue(w.discussed, { title: "new" })],
+  "edit issues in bulk": [[NOBODY, "LTA", TEAM, ANYONE], (w) => issues.updateIssues([w.issue], { priority: "High" })],
+  "edit issues others discuss in bulk": [[NOBODY, "LT", TEAM, ANYONE], (w) => issues.updateIssues([w.discussed], { priority: "High" })],
+  "list who can be assigned in bulk": [READ, (w) => issues.getBulkAssignees([w.issue])],
   "plan an issue into a cycle": [TAKE_PART, (w) => issues.updateIssue(w.issue, { cycleId: w.cycle })],
   "delete an issue": [MANAGE, (w) => issues.deleteIssue(w.issue)],
 

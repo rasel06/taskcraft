@@ -19,6 +19,7 @@ import {
   GripVertical,
   ChevronsDownUp,
   ChevronsUpDown,
+  ListChecks,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -34,6 +35,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { BulkEditBar } from "@/components/board/bulk-edit-bar";
+import { SelectableIssue } from "@/components/board/selectable-issue";
 import { IssueCard } from "@/components/issue/issue-card";
 import { useCollapsedIssues } from "@/hooks/use-collapsed-issues";
 import { IssueRow } from "@/components/issue/issue-row";
@@ -46,6 +49,7 @@ import { ProjectStatusIcon } from "@/components/shared/project-status-icon";
 import { LabelDot } from "@/components/issue/labels";
 import { dueState } from "@/lib/due-dates";
 import { parseLabels } from "@/lib/labels";
+import { MAX_BULK_ISSUES } from "@/lib/bulk-edit";
 import { PRIORITIES } from "@/lib/constants";
 import { useProjectIssueStatuses, useIssueStatusColumns } from "@/components/shared/issue-statuses-context";
 import {
@@ -98,6 +102,9 @@ export function Board({
   const [dueFilter, setDueFilter] = React.useState<DueFilter[]>([]);
   const [labelFilter, setLabelFilter] = React.useState<string[]>([]);
   const [quietOnly, setQuietOnly] = React.useState(false);
+  // Bulk edits: null unless issues are being selected.
+  const [selectedIds, setSelectedIds] = React.useState<string[] | null>(null);
+  const selecting = selectedIds !== null;
   // Filters that are on stay listed, so they can be turned off again.
   const labelNames = Array.from(new Set([...issues.flatMap((i) => parseLabels(i.labels)), ...labelFilter])).sort((a, b) => a.localeCompare(b));
   const { isCollapsed, toggle: toggleCollapsed, setMany: setCollapsed } = useCollapsedIssues();
@@ -184,6 +191,29 @@ export function Board({
     }
   }
 
+  const selectable = filtered.filter((i) => i.canEdit);
+  // Issues that a filter hides are left out, so nothing changes unseen.
+  const selected = selectable.filter((i) => selectedIds?.includes(i.id));
+
+  function toggleSelected(id: string) {
+    setSelectedIds((prev) => (prev?.includes(id) ? prev.filter((x) => x !== id) : [...(prev ?? []), id]));
+  }
+
+  function selectAll() {
+    setSelectedIds(selectable.slice(0, MAX_BULK_ISSUES).map((i) => i.id));
+    if (selectable.length > MAX_BULK_ISSUES) toast.info(`Selected the first ${MAX_BULK_ISSUES}, the most you can change at once`);
+  }
+
+  function selection(issue: IssueView) {
+    return {
+      selecting,
+      selected: !!selectedIds?.includes(issue.id),
+      disabled: !issue.canEdit,
+      label: `Select ${issue.id} ${issue.title}`,
+      onToggle: () => toggleSelected(issue.id),
+    };
+  }
+
   function togglePriority(p: string) {
     setPriorityFilter((prev) => (prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p]));
   }
@@ -199,7 +229,7 @@ export function Board({
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       <div className="flex flex-col gap-2 border-b border-border px-4 py-2.5">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-56">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint-foreground" />
           <Input
@@ -326,7 +356,19 @@ export function Board({
             </Button>
           );
         })()}
-        <span className="text-xs text-faint-foreground">{filtered.length} issues</span>
+        {(selecting || selectable.length > 0) && (
+          <Button
+            variant={selecting ? "default" : "outline"}
+            size="sm"
+            className="h-7 gap-1.5 text-xs"
+            title="Change several issues at once"
+            aria-pressed={selecting}
+            onClick={() => setSelectedIds(selecting ? null : [])}
+          >
+            <ListChecks className="h-3.5 w-3.5" /> Select
+          </Button>
+        )}
+        <span className="whitespace-nowrap text-xs text-faint-foreground">{filtered.length} issues</span>
       </div>
 
       {(quietOnly || priorityFilter.length + dueFilter.length + labelFilter.length > 0) && (
@@ -378,7 +420,11 @@ export function Board({
           {filtered.length === 0 ? (
             <EmptyState />
           ) : (
-            filtered.map((issue) => <IssueRow key={issue.id} issue={issue} showProject={showProject} />)
+            filtered.map((issue) => (
+              <SelectableIssue key={issue.id} {...selection(issue)}>
+                <IssueRow issue={issue} showProject={showProject} />
+              </SelectableIssue>
+            ))
           )}
         </div>
       ) : (
@@ -438,15 +484,17 @@ export function Board({
                 {list.map((issue) => (
                   <div
                     key={issue.id}
-                    draggable={issue.canEdit}
+                    draggable={issue.canEdit && !selecting}
                     onDragStart={() => setDragIssueId(issue.id)}
                   >
-                    <IssueCard
-                      issue={issue}
-                      showProject={showProject}
-                      collapsed={isCollapsed(issue.id)}
-                      onToggleCollapse={() => toggleCollapsed(issue.id)}
-                    />
+                    <SelectableIssue {...selection(issue)}>
+                      <IssueCard
+                        issue={issue}
+                        showProject={showProject}
+                        collapsed={isCollapsed(issue.id)}
+                        onToggleCollapse={() => toggleCollapsed(issue.id)}
+                      />
+                    </SelectableIssue>
                   </div>
                 ))}
               </div>
@@ -457,6 +505,16 @@ export function Board({
             <AddStatusFromPresets projectId={projectId} statuses={statuses} />
           )}
         </div>
+      )}
+
+      {selecting && (
+        <BulkEditBar
+          selected={selected}
+          allSelected={selected.length === Math.min(selectable.length, MAX_BULK_ISSUES)}
+          onSelectAll={selectAll}
+          onClear={() => setSelectedIds([])}
+          onClose={() => setSelectedIds(null)}
+        />
       )}
     </div>
   );
