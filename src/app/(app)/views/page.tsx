@@ -13,7 +13,7 @@ export default async function ViewsPage() {
         <LayoutGrid className="h-4 w-4 text-muted-foreground" />
         <h1 className="text-sm font-semibold text-foreground">All Issues</h1>
       </header>
-      <Board issues={issues} showProject />
+      <Board issues={issues} name="All issues" showProject />
     </div>
   );
 }

@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import { ChevronUp, ChevronDown, ChevronsUpDown, Search } from "lucide-react";
+import { ExportMenu } from "@/components/shared/export-menu";
 import { Input } from "@/components/ui/input";
+import { exportTable, type ExportColumn } from "@/lib/export";
 import { cn } from "@/lib/utils";
 
 export interface DataTableColumn<T> {
@@ -25,6 +27,7 @@ export function DataTable<T>({
   emptyMessage = "No results.",
   pageSize: initialPageSize = 25,
   pageSizeOptions = [10, 25, 50, 100],
+  exportAs,
 }: {
   columns: DataTableColumn<T>[];
   rows: T[];
@@ -36,6 +39,8 @@ export function DataTable<T>({
   emptyMessage?: string;
   pageSize?: number;
   pageSizeOptions?: number[];
+  // Offers the listed rows, on every page, as an Excel or CSV file.
+  exportAs?: { name: string; columns: ExportColumn<T>[] };
 }) {
   const [sort, setSort] = React.useState<{ key: string; dir: "asc" | "desc" } | null>(null);
   const [page, setPage] = React.useState(0);
@@ -98,6 +103,9 @@ export function DataTable<T>({
           />
         </div>
         {filters && <div className="flex flex-wrap items-center gap-2">{filters}</div>}
+        {exportAs && (
+          <ExportMenu className="h-8 sm:ml-auto" disabled={sorted.length === 0} table={() => exportTable(exportAs.name, exportAs.columns, sorted)} />
+        )}
       </div>
 
       <div className="overflow-x-auto rounded-md border border-border print:overflow-visible print:rounded-none print:border-0">

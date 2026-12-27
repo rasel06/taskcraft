@@ -56,7 +56,7 @@ export default async function TeamIssuesPage({ params }: { params: Promise<{ tea
           />
         )}
       </TeamHeader>
-      <Board issues={issues} showProject={team._count.projects > 1} />
+      <Board issues={issues} name={`${team.name} issues`} showProject={team._count.projects > 1} />
     </div>
   );
 }

@@ -4,7 +4,18 @@ import * as React from "react";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { UserAvatar } from "@/components/shared/user-avatar";
+import type { ExportColumn } from "@/lib/export";
 import type { MemberReportRow } from "@/lib/data";
+
+const EXPORT_COLUMNS: ExportColumn<MemberReportRow>[] = [
+  { header: "Name", value: (m) => m.name, width: 28 },
+  { header: "Email", value: (m) => m.email, width: 32 },
+  { header: "Role", value: (m) => m.role?.name ?? null },
+  { header: "Teams", value: (m) => m.teams.join(", "), width: 20 },
+  { header: "Projects", value: (m) => m.projectCount, width: 10 },
+  { header: "Assigned issues", value: (m) => m.assignedIssueCount, width: 16 },
+  { header: "Created issues", value: (m) => m.createdIssueCount, width: 16 },
+];
 
 export function ReportsMembersTable({
   members,
@@ -103,6 +114,7 @@ export function ReportsMembersTable({
       searchValue={search}
       onSearchChange={setSearch}
       searchPlaceholder="Search name or email..."
+      exportAs={{ name: "Members", columns: EXPORT_COLUMNS }}
       emptyMessage="No members match your filters."
       filters={
         <Select value={roleFilter} onValueChange={setRoleFilter}>

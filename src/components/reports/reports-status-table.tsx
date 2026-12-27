@@ -4,6 +4,7 @@ import * as React from "react";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { useAllIssueStatusColumns } from "@/components/shared/issue-statuses-context";
+import type { ExportColumn } from "@/lib/export";
 import type { ProjectStatusReportRow } from "@/lib/data";
 
 export function ReportsStatusTable({ projects }: { projects: ProjectStatusReportRow[] }) {
@@ -59,6 +60,13 @@ export function ReportsStatusTable({ projects }: { projects: ProjectStatusReport
     },
   ];
 
+  const exportColumns: ExportColumn<ProjectStatusReportRow>[] = [
+    { header: "Project", value: (p) => p.name, width: 36 },
+    { header: "Team", value: (p) => p.team.name, width: 24 },
+    ...statusNames.map((status) => ({ header: status, value: (p: ProjectStatusReportRow) => p.counts[status] ?? 0 })),
+    { header: "Total", value: (p) => p.total, width: 9 },
+  ];
+
   return (
     <DataTable
       columns={columns}
@@ -67,6 +75,7 @@ export function ReportsStatusTable({ projects }: { projects: ProjectStatusReport
       searchValue={search}
       onSearchChange={setSearch}
       searchPlaceholder="Search project or team..."
+      exportAs={{ name: "Task status by project", columns: exportColumns }}
       emptyMessage="No projects match your filters."
       filters={
         <Select value={teamFilter} onValueChange={setTeamFilter}>

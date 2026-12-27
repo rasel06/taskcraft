@@ -184,3 +184,17 @@ body {
 .dialog-scrim[data-state="closed"] {
   animation: dialog-scrim-out 150ms ease-out forwards;
 }
+
+/* Printing a board: only the sheet from the Export menu, whatever else is open. */
+@media print {
+  body:has(> .print-sheet) > :not(.print-sheet) {
+    display: none !important;
+  }
+  /* No dark page around it in dark mode. */
+  html:has(> body > .print-sheet) {
+    color-scheme: light;
+  }
+  body:has(> .print-sheet) {
+    background: white;
+  }
+}
