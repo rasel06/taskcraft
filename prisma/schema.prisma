@@ -350,6 +350,8 @@ model Issue {
   projectId    String
   milestoneId  String?
   cycleId      String?
+  // Set on subtasks. The rules are in src/lib/issue-links.ts.
+  parentId     String?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
@@ -362,8 +364,25 @@ model Issue {
   comments     IssueComment[]
   lastViews    IssueLastView[]
   notifications Notification[]
+  parent       Issue?     @relation("Subtasks", fields: [parentId], references: [id], onDelete: SetNull)
+  subtasks     Issue[]    @relation("Subtasks")
+  blockedBy    IssueBlock[] @relation("Blocked")
+  blocking     IssueBlock[] @relation("Blocker")
 
   @@index([dueDate])
+  @@index([parentId])
+}
+
+// `blocked` waits for `blocker` (src/lib/issue-links.ts).
+model IssueBlock {
+  blockedId String
+  blockerId String
+
+  blocked Issue @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  blocker Issue @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+
+  @@id([blockedId, blockerId])
+  @@index([blockerId])
 }
 
 // Many-to-many: an issue can have multiple assignees.

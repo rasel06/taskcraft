@@ -3,12 +3,14 @@
 import * as React from "react";
 import {
   ArrowRight,
+  Ban,
   CalendarClock,
   CirclePlus,
   Clock,
   Flag,
   GitCommitVertical,
   Hourglass,
+  ListTree,
   Loader2,
   MessageCircle,
   MessageSquareReply,
@@ -200,6 +202,10 @@ const NODE_STYLE: Record<string, { icon: React.ComponentType<{ className?: strin
   milestoneId: { icon: Flag, ring: "bg-amber-50 text-amber-600 ring-amber-200 dark:bg-amber-950/60 dark:text-amber-400 dark:ring-amber-900" },
   cycleId: { icon: RefreshCw, ring: "bg-teal-50 text-teal-600 ring-teal-200 dark:bg-teal-950/60 dark:text-teal-400 dark:ring-teal-900" },
   dueDate: { icon: CalendarClock, ring: "bg-amber-50 text-amber-600 ring-amber-200 dark:bg-amber-950/60 dark:text-amber-400 dark:ring-amber-900" },
+  parentId: { icon: ListTree, ring: "bg-muted text-muted-foreground ring-border" },
+  subtask_added: { icon: ListTree, ring: "bg-emerald-50 text-emerald-600 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-400 dark:ring-emerald-900" },
+  subtask_removed: { icon: ListTree, ring: "bg-muted text-muted-foreground ring-border" },
+  blockedBy: { icon: Ban, ring: "bg-red-50 text-red-600 ring-red-200 dark:bg-red-950/60 dark:text-red-400 dark:ring-red-900" },
   title: { icon: Pencil, ring: "bg-muted text-muted-foreground ring-border" },
   description: { icon: Pencil, ring: "bg-muted text-muted-foreground ring-border" },
 };
@@ -300,11 +306,12 @@ function EventBody({
       );
     }
     case "labels":
+    case "blockedBy":
     case "attachments": {
-      const { added, removed } = listDiff(event.fromValue, event.toValue, event.field === "labels" ? "," : ", ");
+      const { added, removed } = listDiff(event.fromValue, event.toValue, event.field === "attachments" ? ", " : ",");
       return (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span>{event.field === "labels" ? "updated labels" : "updated attachments"}</span>
+          <span>{{ labels: "updated labels", blockedBy: "changed what blocks this issue", attachments: "updated attachments" }[event.field]}</span>
           {added.map((x) => (
             <DiffChip key={`+${x}`} label={x} />
           ))}
@@ -334,8 +341,9 @@ function EventBody({
       );
     case "dueDate":
     case "milestoneId":
-    case "cycleId": {
-      const label = { dueDate: "due date", milestoneId: "milestone", cycleId: "cycle" }[event.field];
+    case "cycleId":
+    case "parentId": {
+      const label = { dueDate: "due date", milestoneId: "milestone", cycleId: "cycle", parentId: "parent" }[event.field];
       return (
         <div className="flex flex-wrap items-center gap-1.5">
           <span>{event.toValue ? `set ${label} to` : `removed the ${label}`}</span>
@@ -345,6 +353,14 @@ function EventBody({
         </div>
       );
     }
+    case "subtask_added":
+    case "subtask_removed":
+      return (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span>{event.field === "subtask_added" ? "added a subtask" : "removed a subtask"}</span>
+          <DiffChip label={event.toValue ?? ""} removed={event.field === "subtask_removed"} />
+        </div>
+      );
     case "comment":
       return (
         <div>

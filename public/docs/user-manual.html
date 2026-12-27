@@ -467,6 +467,14 @@
       </ul>
       <p>Managers can edit every issue in their teams, and admins every issue. Everyone else sees a lock notice explaining why. Being assigned to an issue doesn't by itself let you edit it, and you can't remove yourself as an assignee.</p>
 
+      <h3 id="subtasks">Subtasks</h3>
+      <p>Split a big issue into smaller ones: open it, type a title under <strong>Subtasks</strong> and press Enter. A subtask is a normal issue with its own status, assignees and discussion. The parent shows how many are done, such as 2/5, on its card and in the issue.</p>
+      <p>To turn an existing issue into a subtask, open it and choose a <strong>Parent</strong> in the Properties panel. Parent and subtask must be in the same project, and a subtask can't have subtasks of its own. Closing all subtasks doesn't close the parent; do that yourself.</p>
+
+      <h3 id="blocked">Blocked issues</h3>
+      <p>When an issue has to wait for another, add that one under <strong>Blocked by</strong> in the Properties panel. It can be in any project you can open. The waiting issue shows a red <strong>Blocked</strong> badge until everything it waits for is closed, and the other issue lists it under <strong>Blocks</strong>.</p>
+      <p>The badge is a signal, not a lock: a blocked issue can still be changed and closed. If a listed issue is in a project you can't open, you only see its ID.</p>
+
       <h3>Discussion, Activity and Timeline</h3>
       <ul class="plain">
         <li><strong>Discussion</strong> holds comments and replies. You can edit and delete your own. Some roles can also delete other people's.</li>
@@ -479,7 +487,7 @@
       <p>Issues and comments accept images, PDFs, Word documents, and text, CSV and Markdown files, up to 10&nbsp;MB each. Images and PDFs attached to an issue open in a preview. Only people who can see the issue can open its files.</p>
 
       <h3>Deleting an issue</h3>
-      <p>If your role allows it, a <strong>Delete</strong> button appears at the top of the issue. After you confirm, the issue moves to the trash with its discussion, history and files. Select <strong>Undo</strong> in the message that follows to get it straight back.</p>
+      <p>If your role allows it, a <strong>Delete</strong> button appears at the top of the issue. After you confirm, the issue moves to the trash with its discussion, history and files. Select <strong>Undo</strong> in the message that follows to get it straight back. Its subtasks stay, as issues of their own.</p>
       <p>Later, open <strong>Trash</strong> in the sidebar and select <strong>Restore</strong>. Whoever can delete an issue can also restore it. The issue comes back with its old ID. If its status, milestone or cycle was deleted in the meantime, it returns with the project's default status, or without the milestone or cycle. Inbox entries about it don't come back.</p>
       <div class="callout callout-danger">
         <p class="callout-label">Caution</p>
@@ -506,7 +514,7 @@
           <thead><tr><th>Control</th><th>What it does</th></tr></thead>
           <tbody>
             <tr><td class="fname">Search</td><td>Narrows the issues on this page.</td></tr>
-            <tr><td class="fname">Filter</td><td>By priority, due date (Overdue, Due soon, No due date), label, or issues without recent activity.</td></tr>
+            <tr><td class="fname">Filter</td><td>By priority, due date (Overdue, Due soon, No due date), label, issues without recent activity, or <a href="#blocked">blocked</a> issues.</td></tr>
             <tr><td class="fname">Group</td><td>Columns by Status, Priority or Assignee. An issue with several assignees appears under each of them.</td></tr>
             <tr><td class="fname">Order</td><td>By Created, Due date, Priority or Title.</td></tr>
             <tr><td class="fname">Saved</td><td>Keeps the way this board is set up, to use again with one click. See below.</td></tr>
@@ -532,7 +540,7 @@
       <p>Only you see your saved filters. To change one, select it, adjust the board and save it under the same name. <strong>Reset board</strong> goes back to all issues, and <strong>Delete</strong> removes a saved filter. You can keep up to 30.</p>
 
       <h3 id="export">Exporting issues</h3>
-      <p>Open <strong>Export</strong> and choose Excel, CSV or Print / PDF. To get a PDF, choose <strong>Save as PDF</strong> as the printer. The file has the issues listed at that moment, in the same order, so search and filter first to leave some out. It holds each issue's ID, title, project, team, status, priority, assignees, labels, milestone, due date, creation date and number of comments. Descriptions, comments and attachments aren't included.</p>
+      <p>Open <strong>Export</strong> and choose Excel, CSV or Print / PDF. To get a PDF, choose <strong>Save as PDF</strong> as the printer. The file has the issues listed at that moment, in the same order, so search and filter first to leave some out. It holds each issue's ID, title, project, team, status, priority, assignees, labels, milestone, parent, blockers, due date, creation date and number of comments. Descriptions, comments and attachments aren't included.</p>
       <p>An exported file is a copy: it no longer follows permissions or later changes, so take care where you share it.</p>
 
       <h3>Changing several issues at once</h3>

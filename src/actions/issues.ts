@@ -42,6 +42,7 @@ import {
   issuesUpdatedMessage,
 } from "@/lib/notify/templates";
 
+import { blockerProblem, lockLinks, MAX_BLOCKERS, parentProblem } from "@/lib/issue-links";
 import { deleteUpload } from "@/lib/private-uploads";
 import { moveToTrash } from "@/lib/trash";
 import { assertUnclaimedUploads } from "@/lib/attachment-claims";
@@ -61,6 +62,8 @@ export interface CreateIssueInput {
   attachments?: IssueAttachment[];
   // "YYYY-MM-DD"
   dueDate?: string | null;
+  // Makes it a subtask of this issue.
+  parentId?: string | null;
 }
 
 const ISSUE_UPLOAD_PREFIX = "issues/";
@@ -257,7 +260,15 @@ export const createIssue = reportErrors(async function (input: CreateIssueInput)
 
   const labels = await cleanLabels(input.labels ?? []);
 
+  const parentId = input.parentId || null;
+
   const issue = await prisma.$transaction(async (tx) => {
+    if (parentId) {
+      await lockLinks(tx);
+      const problem = await parentProblem(tx, { projectId: project.id }, parentId);
+      if (problem) throw new UserError(problem);
+    }
+
     const team = await tx.team.update({
       where: {
         id: project.teamId,
@@ -292,6 +303,8 @@ export const createIssue = reportErrors(async function (input: CreateIssueInput)
 
         dueDate,
 
+        parentId,
+
         labels,
 
         attachments: serializeIssueAttachments(
@@ -319,6 +332,12 @@ export const createIssue = reportErrors(async function (input: CreateIssueInput)
         userId: user.id || null,
       },
     });
+
+    if (parentId) {
+      await tx.issueActivity.create({
+        data: { issueId: parentId, field: "subtask_added", toValue: created.id, userId: user.id },
+      });
+    }
 
     return created;
   });
@@ -369,6 +388,7 @@ const TRACKED_FIELDS = [
   "cycleId",
   "labels",
   "dueDate",
+  "parentId",
 ] as const;
 
 /**
@@ -413,6 +433,9 @@ const ISSUE_EDITABLE_FIELDS = [
   "labels",
   "attachments",
   "dueDate",
+  "parentId",
+  "addBlockerId",
+  "removeBlockerId",
 ] as const;
 
 type CurrentUser = Awaited<ReturnType<typeof getCurrentUser>>;
@@ -428,6 +451,10 @@ type IssueChanges = Partial<{
   labels: string[];
   attachments: IssueAttachment[];
   dueDate: string | null;
+  parentId: string | null;
+  // One at a time, so two people adding blockers don't undo each other.
+  addBlockerId: string;
+  removeBlockerId: string;
 }>;
 
 export const updateIssue = reportErrors(async function (
@@ -504,7 +531,17 @@ async function saveIssue(
     input = { ...input, title };
   }
 
-  const { labels, assigneeIds, attachments, dueDate, ...rest } = input;
+  const { labels, assigneeIds, attachments, dueDate, addBlockerId, removeBlockerId, ...rest } = input;
+
+  if (rest.parentId !== undefined) rest.parentId = rest.parentId || null;
+
+  if (addBlockerId) {
+    // Doesn't tell issues that are missing from those the user can't open.
+    const blocker = await prisma.issue.findUnique({ where: { id: addBlockerId }, select: { projectId: true } });
+    if (!blocker || !(await isAllowed(user, { action: "project.read", projectId: blocker.projectId }))) {
+      throw new UserError("Issue not found");
+    }
+  }
 
   const alreadyAssigned = new Set(before.assignees.map((a) => a.userId));
 
@@ -559,6 +596,13 @@ async function saveIssue(
       : [];
 
   const issue = await prisma.$transaction(async (tx) => {
+    if (rest.parentId !== undefined || addBlockerId || removeBlockerId) await lockLinks(tx);
+
+    if (rest.parentId && rest.parentId !== before.parentId) {
+      const problem = await parentProblem(tx, before, rest.parentId);
+      if (problem) throw new UserError(problem);
+    }
+
     const updated = await tx.issue.update({
       where: {
         id: issueId,
@@ -598,6 +642,36 @@ async function saveIssue(
           userId: user?.id || null,
         },
       });
+    }
+
+    if ("parentId" in data && before.parentId !== updated.parentId) {
+      const userId = user?.id || null;
+      if (before.parentId) {
+        await tx.issueActivity.create({ data: { issueId: before.parentId, field: "subtask_removed", toValue: issueId, userId } });
+      }
+      if (updated.parentId) {
+        await tx.issueActivity.create({ data: { issueId: updated.parentId, field: "subtask_added", toValue: issueId, userId } });
+      }
+    }
+
+    if (addBlockerId || removeBlockerId) {
+      const blockers = async () =>
+        (await tx.issueBlock.findMany({ where: { blockedId: issueId }, orderBy: { blockerId: "asc" } })).map((b) => b.blockerId);
+      const blockersBefore = await blockers();
+      if (removeBlockerId) await tx.issueBlock.deleteMany({ where: { blockedId: issueId, blockerId: removeBlockerId } });
+      if (addBlockerId && !blockersBefore.includes(addBlockerId)) {
+        const problem = await blockerProblem(tx, issueId, addBlockerId);
+        if (problem) throw new UserError(problem);
+        if (blockersBefore.length >= MAX_BLOCKERS) throw new UserError(`An issue can wait for up to ${MAX_BLOCKERS} others`);
+        await tx.issueBlock.create({ data: { blockedId: issueId, blockerId: addBlockerId } });
+      }
+      const change = { from: blockersBefore.join(",") || null, to: (await blockers()).join(",") || null };
+      if (change.from !== change.to) {
+        changes.push({ field: "blockedBy", ...change });
+        await tx.issueActivity.create({
+          data: { issueId, field: "blockedBy", fromValue: change.from, toValue: change.to, userId: user?.id || null },
+        });
+      }
     }
 
     if (

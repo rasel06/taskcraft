@@ -41,6 +41,8 @@ const ISSUE_FIELD_LABELS: Record<string, string> = {
   labels: "Labels",
   attachments: "Attachments",
   dueDate: "Due date",
+  parentId: "Parent",
+  blockedBy: "Blocked by",
 };
 
 const PROJECT_FIELD_LABELS: Record<string, string> = {
@@ -88,6 +90,7 @@ export async function formatIssueChanges(changes: FieldChange[]): Promise<Change
       if (c.field === "priority") return { ...line, badge: priorityBadge };
       if (c.field === "dueDate") return { label, from: c.from ? formatDay(c.from) : "—", to: c.to ? formatDay(c.to) : "—" };
       if (c.field === "description") return { label };
+      if (c.field === "blockedBy") return { label, from: splitIds(c.from).join(", ") || "—", to: splitIds(c.to).join(", ") || "—" };
       return line;
     }),
   );

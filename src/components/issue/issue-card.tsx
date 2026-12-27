@@ -22,6 +22,7 @@ import {
 } from "@/components/issue/issue-attachments";
 import { DueBadge } from "@/components/issue/due-date";
 import { LabelChips } from "@/components/issue/labels";
+import { BlockedBadge, ParentBadge, SubtaskBadge } from "@/components/issue/link-badges";
 import { QuietBadge } from "@/components/issue/quiet-badge";
 import { IssueTimelineButton } from "@/components/issue/issue-timeline";
 import type { IssueView } from "@/lib/issue-view";
@@ -91,6 +92,8 @@ export function IssueCard({
         <span className="min-w-0 flex-1 truncate text-xs text-foreground">
           {issue.title}
         </span>
+        <SubtaskBadge subtasks={issue.subtasks} />
+        <BlockedBadge blockedBy={issue.blockedBy} compact />
         <QuietBadge quiet={issue.quiet} compact />
         <DueBadge dueDate={issue.dueDate} closed={issue.closed} compact />
         <PriorityIcon priority={issue.priority} className="h-3.5 w-3.5" />
@@ -113,6 +116,7 @@ export function IssueCard({
             <span className="text-xs font-medium text-muted-foreground">
               {issue.id}
             </span>
+            <ParentBadge parentId={issue.parentId} />
           </span>
           <PriorityBadge priority={issue.priority} />
         </div>
@@ -125,8 +129,10 @@ export function IssueCard({
         )}
         <p className="line-clamp-2 text-sm text-foreground">{issue.title}</p>
         <LabelChips labels={issue.labels} />
-        {(issue.dueDate || issue.quiet) && (
+        {(issue.dueDate || issue.quiet || issue.subtasks || issue.blockedBy.length > 0) && (
           <span className="flex flex-wrap gap-1.5">
+            <SubtaskBadge subtasks={issue.subtasks} />
+            <BlockedBadge blockedBy={issue.blockedBy} />
             <DueBadge dueDate={issue.dueDate} closed={issue.closed} />
             <QuietBadge quiet={issue.quiet} />
           </span>

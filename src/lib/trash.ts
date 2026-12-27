@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { UserError } from "@/lib/action-result";
 import { parseIssueAttachments } from "@/lib/attachments";
 import { recordAudit } from "@/lib/audit";
+import { blockerProblem, lockLinks, parentProblem } from "@/lib/issue-links";
 import { isSqlite, prisma } from "@/lib/prisma";
 import { deleteUpload } from "@/lib/private-uploads";
 import { TRASH_DAYS } from "@/lib/trash-days";
@@ -23,6 +24,9 @@ const WHOLE_ISSUE = {
   activity: true,
   lastViews: true,
   comments: { include: { attachments: true } },
+  subtasks: { select: { id: true } },
+  blockedBy: true,
+  blocking: true,
 } satisfies Prisma.IssueInclude;
 
 // Dates are text once stored as JSON; Prisma takes them back that way.
@@ -34,6 +38,7 @@ const parseFiles = (files: string) => files.split("\n").filter(Boolean);
 
 export async function moveToTrash(issueId: string, actor: Actor) {
   await prisma.$transaction(async (tx) => {
+    await lockLinks(tx);
     // Keeps comments and changes from slipping in between reading and deleting.
     if (!isSqlite) await tx.$queryRaw`SELECT id FROM "Issue" WHERE id = ${issueId} FOR UPDATE`;
     const issue = await tx.issue.findUnique({ where: { id: issueId }, include: WHOLE_ISSUE });
@@ -60,12 +65,15 @@ export async function moveToTrash(issueId: string, actor: Actor) {
 // `notes` says what that means for the issue.
 export async function restoreFromTrash(issueId: string, actor: Actor): Promise<{ projectId: string; notes: string[] }> {
   return prisma.$transaction(async (tx) => {
+    await lockLinks(tx);
     const trashed = await tx.trashedIssue.findUnique({ where: { id: issueId } });
     // Of two people restoring or deleting it at once, only one gets past this.
     const claimed = await tx.trashedIssue.deleteMany({ where: { id: issueId } });
     if (!trashed || claimed.count === 0) throw new UserError("This issue isn't in the trash any more");
 
-    const { assignees, activity, comments, lastViews, ...issue } = trashed.data as unknown as StoredIssue;
+    // Issues deleted before there were subtasks and blockers don't have those.
+    const { assignees, activity, comments, lastViews, subtasks = [], blockedBy = [], blocking = [], ...issue } =
+      trashed.data as unknown as StoredIssue;
     const project = await tx.project.findUniqueOrThrow({
       where: { id: issue.projectId },
       select: { teamId: true, issueStatuses: { orderBy: { position: "asc" }, select: { name: true, isDefault: true } } },
@@ -88,6 +96,8 @@ export async function restoreFromTrash(issueId: string, actor: Actor): Promise<{
     }
     if (!milestone) notes.push("Its milestone was deleted.");
     if (!cycle) notes.push("Its cycle was deleted.");
+    const parentId = issue.parentId && !(await parentProblem(tx, { projectId: issue.projectId }, issue.parentId)) ? issue.parentId : null;
+    if (issue.parentId && !parentId) notes.push(`It's no longer a subtask of ${issue.parentId}.`);
 
     await tx.issue.create({
       data: {
@@ -96,8 +106,20 @@ export async function restoreFromTrash(issueId: string, actor: Actor): Promise<{
         creatorId: stillKnown(issue.creatorId),
         milestoneId: milestone ? issue.milestoneId : null,
         cycleId: cycle ? issue.cycleId : null,
+        parentId,
       },
     });
+    // Its links to issues that still exist, unless those have changed too much.
+    for (const { id } of subtasks) {
+      const subtask = await tx.issue.findUnique({ where: { id }, select: { id: true, projectId: true, parentId: true, updatedAt: true } });
+      if (!subtask || subtask.parentId || (await parentProblem(tx, subtask, issueId))) continue;
+      await tx.issue.update({ where: { id }, data: { parentId: issueId, updatedAt: subtask.updatedAt } });
+    }
+    for (const { blockedId, blockerId } of [...blockedBy, ...blocking]) {
+      const other = blockedId === issueId ? blockerId : blockedId;
+      if ((await tx.issue.count({ where: { id: other } })) === 0 || (await blockerProblem(tx, blockedId, blockerId))) continue;
+      await tx.issueBlock.create({ data: { blockedId, blockerId } });
+    }
     await tx.issueAssignee.createMany({ data: assignees.filter((a) => known.has(a.userId)) });
     await tx.issueLastView.createMany({ data: lastViews.filter((v) => known.has(v.userId)) });
     await tx.issueActivity.createMany({ data: activity.map((a) => ({ ...a, userId: stillKnown(a.userId) })) });

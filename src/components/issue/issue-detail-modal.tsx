@@ -49,6 +49,7 @@ import { restoreIssue } from "@/actions/trash";
 import { markIssueViewed } from "@/actions/comments";
 import { inboxChanged } from "@/components/inbox/use-unread-count";
 import { callAction } from "@/lib/action-result";
+import { IssueLinkProperties, SubtasksSection } from "@/components/issue/issue-links";
 import { LabelChips, LabelPicker } from "@/components/issue/labels";
 import { parseLabels } from "@/lib/labels";
 import { DueBadge, DueDatePicker } from "@/components/issue/due-date";
@@ -70,6 +71,7 @@ import {
   useStagedFiles,
 } from "@/components/issue/issue-attachments";
 import type { IssueAttachment } from "@/lib/attachments";
+import type { IssueLink, IssueLinks } from "@/lib/issue-view";
 import type { UserLite } from "@/lib/types";
 import {
   renderActivityText,
@@ -100,6 +102,7 @@ export interface IssueDetail {
   // Names for user / milestone / cycle ids referenced in activity values.
   activityNames?: Record<string, string>;
   comments?: IssueCommentEntry[];
+  links: IssueLinks;
 }
 
 // Issue detail / edit dialog, opened by the project page when `?issue=<id>` is
@@ -113,6 +116,7 @@ export function IssueDetailModal({
   canDelete = false,
   canEdit = false,
   canComment = false,
+  canAddSubtask = false,
   editBlockedReason,
   initialTab = "discussion",
 }: {
@@ -124,6 +128,7 @@ export function IssueDetailModal({
   // the server enforces the same rule.
   canEdit?: boolean;
   canComment?: boolean;
+  canAddSubtask?: boolean;
   editBlockedReason?: string | null;
   initialTab?: "discussion" | "activity";
 }) {
@@ -176,6 +181,11 @@ export function IssueDetailModal({
     if (dirty && !window.confirm("You have unsaved changes. Discard them?"))
       return;
     setOpen(false);
+  }
+
+  function openLink(link: IssueLink) {
+    if (dirty && !window.confirm("You have unsaved changes. Discard them?")) return;
+    router.push(`/projects/${link.projectId}?issue=${encodeURIComponent(link.id)}`, { scroll: false });
   }
 
   function discardChanges() {
@@ -379,6 +389,17 @@ export function IssueDetailModal({
                   className="min-h-32 rounded-md border border-border bg-background px-3 py-2 text-sm focus-visible:ring-1 focus-visible:ring-ring"
                 />
               </section>
+
+              {/* Subtasks go one level deep. */}
+              {!issue.links.parent && (canAddSubtask || issue.links.subtasks.length > 0) && (
+                <SubtasksSection
+                  issueId={issue.id}
+                  projectId={issue.projectId}
+                  subtasks={issue.links.subtasks}
+                  canAdd={canAddSubtask}
+                  onOpen={openLink}
+                />
+              )}
 
               <section className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
@@ -682,6 +703,15 @@ export function IssueDetailModal({
                 </div>
               </Property>
 
+              <IssueLinkProperties
+                issueId={issue.id}
+                projectId={issue.projectId}
+                links={issue.links}
+                canEdit={canEdit}
+                onOpen={openLink}
+                property={Property}
+              />
+
               <Property label="Team">
                 <span className="flex items-center gap-1.5 text-xs text-foreground">
                   <TeamIconBadge
@@ -716,6 +746,7 @@ export function IssueDetailModal({
               <DialogDescription>
                 &ldquo;{issue.title}&rdquo; and its discussion move to the
                 trash. You can restore them there for {TRASH_DAYS} days.
+                {issue.links.subtasks.length > 0 && " Its subtasks stay, as issues of their own."}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter className="justify-end">

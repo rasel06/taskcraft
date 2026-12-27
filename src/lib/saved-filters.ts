@@ -21,6 +21,8 @@ export interface BoardSetup {
   due: DueFilter[];
   // Only issues over their time limit.
   quiet: boolean;
+  // Only issues that wait for an open one.
+  blocked: boolean;
   labels: string[];
 }
 
@@ -53,6 +55,7 @@ export function readSetup(value: unknown): BoardSetup {
     priorities: PRIORITIES.filter((p) => priorities.includes(p)),
     due: (Object.keys(DUE_FILTERS) as DueFilter[]).filter((d) => due.includes(d)),
     quiet: raw.quiet === true,
+    blocked: raw.blocked === true,
     labels: Array.from(new Set(list(raw.labels))).sort(),
   };
 }

@@ -60,11 +60,11 @@ test("columns after Z and awkward names work", () => {
 
 test("issues are exported as listed, with days as they were in Dhaka", () => {
   const issue = {
-    id: "T-1", title: "Fix", projectName: "Alpha", teamIdentifier: "T", status: "Todo", priority: "High", labels: "bug,ui", milestoneName: null,
+    id: "T-1", title: "Fix", projectName: "Alpha", teamIdentifier: "T", status: "Todo", priority: "High", labels: "bug,ui", milestoneName: null, parentId: "T-9", blockedBy: ["T-7", "T-8"],
     dueDate: "2026-12-31", createdAt: "2026-12-26T20:00:00.000Z", commentCount: 2, assignees: [{ id: "1", name: "Ann", avatarUrl: null }, { id: "2", name: "Bob", avatarUrl: null }],
   } as unknown as IssueView;
   const { headers, rows } = exportTable("x", ISSUE_COLUMNS, [issue, { ...issue, id: "T-0" }]);
-  assert.deepEqual(rows[0], ["T-1", "Fix", "Alpha", "T", "Todo", "High", "Ann, Bob", "bug, ui", null, { day: "2026-12-31" }, { day: "2026-12-27" }, 2]);
-  assert.deepEqual([headers.length, rows[1][0]], [12, "T-0"]);
+  assert.deepEqual(rows[0], ["T-1", "Fix", "Alpha", "T", "Todo", "High", "Ann, Bob", "bug, ui", null, "T-9", "T-7, T-8", { day: "2026-12-31" }, { day: "2026-12-27" }, 2]);
+  assert.deepEqual([headers.length, rows[1][0]], [14, "T-0"]);
   assert.equal(dayOf(null), null);
 });

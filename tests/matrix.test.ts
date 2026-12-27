@@ -89,8 +89,10 @@ const cases: Record<string, [Row, (w: World) => Promise<unknown>]> = {
   "delete a milestone": [MANAGE, (w) => milestones.deleteMilestone(w.milestone)],
 
   "create an issue": [TAKE_PART, (w) => issues.createIssue({ title: "new", projectId: w.project, status: "", priority: "High" })],
+  "add a subtask": [TAKE_PART, (w) => issues.createIssue({ title: "new", projectId: w.project, status: "", priority: "High", parentId: w.issue })],
   "upload to an issue": [TAKE_PART, (w) => issues.uploadIssueAttachment(w.project, upload())],
   "edit an issue": [[NOBODY, "LTA", TEAM, ANYONE], (w) => issues.updateIssue(w.issue, { title: "new" })],
+  "set what blocks an issue": [[NOBODY, "LTA", TEAM, ANYONE], (w) => issues.updateIssue(w.issue, { addBlockerId: w.discussed })],
   "edit an issue others discuss": [[NOBODY, "LT", TEAM, ANYONE], (w) => issues.updateIssue(w.discussed, { title: "new" })],
   "edit issues in bulk": [[NOBODY, "LTA", TEAM, ANYONE], (w) => issues.updateIssues([w.issue], { priority: "High" })],
   "edit issues others discuss in bulk": [[NOBODY, "LT", TEAM, ANYONE], (w) => issues.updateIssues([w.discussed], { priority: "High" })],
