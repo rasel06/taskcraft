@@ -120,7 +120,7 @@ test("every server action refuses signed-out users and roles without grants", as
     addProjectMember: [projectId, ids.member], removeProjectMember: [projectId, ids.member],
     createTeam: [{ name: "x", identifier: "XX", timezone: "x", icon: "x", color: "x" }],
     updateTeam: [teamId, { name: "x" }], addTeamMember: [teamId, ids.outsider], removeTeamMember: [teamId, ids.member],
-    createIssue: [{ title: "x", projectId, status: "", priority: "High" }], updateIssue: [issue.id, { title: "y" }], deleteIssue: [issue.id],
+    createIssue: [{ title: "x", projectId, status: "", priority: "High" }], updateIssue: [issue.id, { title: "y" }], updateIssues: [[issue.id], { priority: "High" }], getBulkAssignees: [[issue.id]], deleteIssue: [issue.id],
     uploadIssueAttachment: [projectId, new FormData()], getIssueTimeline: [issue.id],
     uploadCommentAttachment: [issue.id, new FormData()], addComment: [issue.id, "x"], updateComment: [comment.id, "y"], deleteComment: [comment.id],
     listMembers: [], createMember: [details], updateMember: [ids.member, details], resetMemberPassword: [ids.member, "password1"], unlockMember: [ids.member], deleteMember: [ids.member],

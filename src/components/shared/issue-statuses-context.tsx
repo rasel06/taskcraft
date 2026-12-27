@@ -117,6 +117,15 @@ export function useIssueStatusColumns(projectIds: string[]) {
   );
 }
 
+// The statuses that every one of these projects has, for changing issues of
+// several projects at once.
+export function useSharedIssueStatuses(projectIds: string[]) {
+  const { byProject } = React.useContext(IssueStatusesContext);
+  const lists = Array.from(new Set(projectIds)).map((id) => byProject[id] ?? EMPTY);
+  if (lists.length <= 1) return lists[0] ?? EMPTY;
+  return mergeIssueStatusColumns(lists).filter((s) => lists.every((list) => list.some((other) => other.name === s.name)));
+}
+
 export function defaultIssueStatusName(statuses: IssueStatusDef[]) {
   return (statuses.find((s) => s.isDefault) ?? statuses[0])?.name ?? "";
 }

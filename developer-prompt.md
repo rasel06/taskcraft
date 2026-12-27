@@ -165,7 +165,7 @@ The sections above are the original build prompt. The live application has since
 
 ### Planned next
 Nothing here is built yet. Each part starts only when it is asked for, and comes after the production release if possible.
-- Step 5: bulk edits (status, priority, assignee, labels and due date for several issues), saved filters on boards, and subtasks with "blocked by". Saved filters and subtasks need new tables or columns.
+- Step 5: saved filters on boards, and subtasks with "blocked by". Saved filters and subtasks need new tables or columns.
 - Step 6: better reports, exports and a dashboard.
 - With the release: an uploads volume, regular backups, versioned migrations and database indexes.
 
@@ -262,6 +262,12 @@ Nothing here is built yet. Each part starts only when it is asked for, and comes
 ### Issue permissions
 - Creating issues needs `issue.create`: by default, any member of the project's team.
 - Editing an issue (all fields, including status changes from the board) is allowed for: roles with `issue.update` as All, team members whose role has it as Member, the project lead, the leader of the project's team, and the issue's creator — but the creator loses edit rights once anyone else has posted in the issue's discussion. Moving issues in and out of cycles additionally stays open to whoever may edit the cycle. Enforced in `updateIssue` via `getIssueEditAccess`; the issue panel shows a lock notice and disables editing for everyone else.
+
+### Bulk edits
+- "Select" on any board or list lets people tick issues they may edit and change status, priority, due date, one assignee or one label for all of them. The UI is `src/components/board/bulk-edit-bar.tsx` and `selectable-issue.tsx`; types and the limit of 100 are in `src/lib/bulk-edit.ts`.
+- `updateIssues` checks and saves each issue on its own through `saveIssue()`, the same code as `updateIssue`, so permissions, history and rules can't differ. It returns which issues changed, already matched, or were refused and why; it only fails as a whole when every issue was refused.
+- Assignees and labels are added or removed, never replaced. `getBulkAssignees` lists people who can be assigned to every selected issue.
+- Inbox entries are written for each issue; chat gets one message per project (`only` in `dispatchNotification()`).
 
 ### Issue attachments and priority colors
 - Issue attachments are uploaded to `public/uploads/issues/` and stored as JSON on `Issue.attachments`; cards show an image cover — a slideshow with arrows, dots and a counter when there are several images — and a preview dialog (images + PDFs), and the issue detail panel stages attachment/description edits until "Save changes" is pressed.

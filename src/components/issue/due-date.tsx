@@ -44,19 +44,22 @@ export function DueDatePicker({
   onChange,
   disabled,
   placeholder = "Due date",
+  clearable = !!value,
   className,
 }: {
   value: string | null;
   onChange: (day: string | null) => void;
   disabled?: boolean;
   placeholder?: string;
+  // Offers to remove the date. By default only when there is one.
+  clearable?: boolean;
   className?: string;
 }) {
   const [open, setOpen] = React.useState(false);
 
   function choose(day: string | null) {
     setOpen(false);
-    if (day !== value) onChange(day);
+    if (day !== value || (day === null && clearable)) onChange(day);
   }
 
   return (
@@ -84,7 +87,7 @@ export function DueDatePicker({
           selected={value ? toLocal(value) : undefined}
           onSelect={(date) => choose(date ? fromLocal(date) : value)}
         />
-        {value && (
+        {clearable && (
           <div className="border-t border-border p-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => choose(null)}>
               <X className="h-3.5 w-3.5" /> Remove due date
