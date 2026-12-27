@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, test } from "node:test";
 import { getProjectIssues } from "@/lib/data";
-import { addDays, dueLabel, dueState, fromDay, isDay, toDay, today } from "@/lib/due-dates";
+import { addDays, dueLabel, dueState, isDay, toDay, today } from "@/lib/due-dates";
 import { MEMBER_GRANTS, VIEWER_GRANTS, serializeGrants } from "@/lib/grants";
 import { sendDueReminders } from "@/lib/notify/due-reminders";
 import { prisma } from "@/lib/prisma";

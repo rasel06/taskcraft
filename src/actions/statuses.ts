@@ -98,7 +98,7 @@ async function assertNameFree(scope: Scope, name: string, exceptId?: string) {
   }
 }
 
-function revalidate(scope: Scope) {
+function revalidate() {
   revalidatePath("/settings/projects/statuses");
   revalidatePath("/", "layout");
 }
@@ -119,7 +119,7 @@ export const createStatus = reportErrors(async function (kindArg: StatusKind, in
   // projectId is present exactly when the table has that column (issue statuses).
   const createData = { ...data, ...scopeWhere(scope), position: (last?.position ?? -1) + 1 };
   const status = await statusTable(scope.kind).create({ data: createData as Prisma.IssueStatusUncheckedCreateInput });
-  revalidate(scope);
+  revalidate();
   return status;
 });
 
@@ -137,7 +137,7 @@ export const updateStatus = reportErrors(async function (kindArg: StatusKind, id
     if (before.name !== data.name) await moveOwners(scope, tx, before.name, data.name);
     return updated;
   });
-  revalidate(scope);
+  revalidate();
   return status;
 });
 
@@ -149,7 +149,7 @@ export const setDefaultStatus = reportErrors(async function (kindArg: StatusKind
     await statusTable(scope.kind, tx).updateMany({ where: { ...scopeWhere(scope), isDefault: true }, data: { isDefault: false } });
     await statusTable(scope.kind, tx).update({ where: { id }, data: { isDefault: true } });
   });
-  revalidate(scope);
+  revalidate();
 });
 
 export const reorderStatuses = reportErrors(async function (kindArg: StatusKind, orderedIds: string[], projectId?: string | null) {
@@ -165,7 +165,7 @@ export const reorderStatuses = reportErrors(async function (kindArg: StatusKind,
       await statusTable(scope.kind, tx).update({ where: { id }, data: { position } });
     }
   });
-  revalidate(scope);
+  revalidate();
 });
 
 // Rows on the deleted status are moved to `replacementId` so none are left
@@ -205,6 +205,6 @@ export const deleteStatus = reportErrors(async function (
       tx,
     );
   });
-  revalidate(scope);
+  revalidate();
   return { moved: inUse, to: replacementName };
 });

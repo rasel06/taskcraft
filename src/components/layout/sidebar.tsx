@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Inbox, ListChecks, LayoutGrid, Map, BarChart3, Plus, FolderKanban, PanelLeftClose, PanelLeftOpen, Menu, Users, UsersRound, ScrollText } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useStoredValue } from "@/lib/use-stored-value";
 import { SearchModal } from "@/components/search/search-modal";
 import { AccountMenu } from "@/components/layout/account-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -46,7 +47,8 @@ export function Sidebar({
 }) {
   const pathname = usePathname();
   const unread = useUnreadCount(unreadCount);
-  const [collapsed, setCollapsed] = React.useState(false);
+  const [storedCollapsed, setStoredCollapsed] = useStoredValue(COLLAPSE_KEY);
+  const collapsed = storedCollapsed === "1";
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [lastPathname, setLastPathname] = React.useState(pathname);
 
@@ -55,24 +57,8 @@ export function Sidebar({
     setMobileOpen(false);
   }
 
-  React.useEffect(() => {
-    try {
-      setCollapsed(localStorage.getItem(COLLAPSE_KEY) === "1");
-    } catch {
-      // ignore
-    }
-  }, []);
-
   function toggleCollapsed() {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0");
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+    setStoredCollapsed(collapsed ? "0" : "1");
   }
 
   const issueProjects = teams.flatMap((t) =>

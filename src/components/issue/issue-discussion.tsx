@@ -196,6 +196,8 @@ function AttachmentView({
         rel="noreferrer"
         className="block w-fit"
       >
+        {/* The file needs the login cookie, which the next/image optimizer does not send. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={attachmentUrl}
           alt={attachment.fileName}
@@ -239,6 +241,7 @@ export function IssueDiscussion({
 }) {
   const router = useRouter();
   const [localComments, setLocalComments] = React.useState(comments);
+  const [lastComments, setLastComments] = React.useState(comments);
   const [commentText, setCommentText] = React.useState("");
   const [commentAttachments, setCommentAttachments] = React.useState<
     PendingAttachment[]
@@ -256,9 +259,11 @@ export function IssueDiscussion({
   const commentFileInputRef = React.useRef<HTMLInputElement>(null);
   const replyFileInputRef = React.useRef<HTMLInputElement>(null);
 
-  React.useEffect(() => {
+  // Fresh comments from the server replace the optimistic ones.
+  if (comments !== lastComments) {
+    setLastComments(comments);
     setLocalComments(comments);
-  }, [comments]);
+  }
 
   const currentUserId = currentUser?.id;
   const topLevel = localComments.filter((c) => !c.parentId);
