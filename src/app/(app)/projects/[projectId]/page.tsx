@@ -141,7 +141,7 @@ export default async function ProjectPage({
             )}
           </div>
         </header>
-        <Board issues={issues} projectId={project.id} />
+        <Board issues={issues} name={`${project.name} issues`} projectId={project.id} />
       </div>
 
       <aside className="hidden w-72 shrink-0 flex-col gap-4 overflow-y-auto border-l border-border p-4 lg:flex">

@@ -508,6 +508,7 @@
             <tr><td class="fname">Order</td><td>By Created, Due date, Priority or Title.</td></tr>
             <tr><td class="fname">Board / List</td><td>Switches between columns and rows.</td></tr>
             <tr><td class="fname">Expand all</td><td>Cards start folded to one line. Open one with its arrow, or all of them here.</td></tr>
+            <tr><td class="fname">Export</td><td>Saves the listed issues as an Excel or CSV file, or prints them. See below.</td></tr>
             <tr><td class="fname">Select</td><td>Changes several issues at once. See below.</td></tr>
           </tbody>
         </table>
@@ -517,6 +518,10 @@
         <p>On a board grouped by status, drag a card to another column to change its status. This works for issues you can edit.</p>
       </div>
       <p>An orange <strong>No activity for…</strong> badge means an open issue has gone longer without a change or comment than the <a href="#settings-issues">limit for its priority</a>.</p>
+
+      <h3 id="export">Exporting issues</h3>
+      <p>Open <strong>Export</strong> and choose Excel, CSV or Print / PDF. To get a PDF, choose <strong>Save as PDF</strong> as the printer. The file has the issues listed at that moment, in the same order, so search and filter first to leave some out. It holds each issue's ID, title, project, team, status, priority, assignees, labels, milestone, due date, creation date and number of comments. Descriptions, comments and attachments aren't included.</p>
+      <p>An exported file is a copy: it no longer follows permissions or later changes, so take care where you share it.</p>
 
       <h3>Changing several issues at once</h3>
       <ol>
@@ -599,7 +604,7 @@
 
     <section id="reports">
       <h2>Reports</h2>
-      <p>Reports cover the projects you can see. Use <strong>Print / PDF</strong> to print one or save it.</p>
+      <p>Reports cover the projects you can see. Use <strong>Print / PDF</strong> to print one or save it, or <strong>Export</strong> to get the rows that match your search and filters as an Excel or CSV file.</p>
       <ul class="plain">
         <li><strong>Project progress:</strong> lead, status, timeline and how much is finished. Cancelled issues count as finished.</li>
         <li><strong>Task status by project:</strong> how many issues are in each status.</li>

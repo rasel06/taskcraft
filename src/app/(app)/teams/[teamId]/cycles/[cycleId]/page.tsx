@@ -120,7 +120,7 @@ export default async function CycleDetailPage({
 
       <CycleIssuesManager cycleId={cycle.id} cycleIssues={cycleIssues} availableIssues={availableIssues} canUpdate={canUpdate} />
 
-      <Board issues={cycleIssues} showProject />
+      <Board issues={cycleIssues} name={`${label} issues`} showProject />
     </div>
   );
 }

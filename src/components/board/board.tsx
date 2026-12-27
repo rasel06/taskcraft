@@ -36,6 +36,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { BulkEditBar } from "@/components/board/bulk-edit-bar";
+import { ExportMenu } from "@/components/shared/export-menu";
 import { SelectableIssue } from "@/components/board/selectable-issue";
 import { IssueCard } from "@/components/issue/issue-card";
 import { useCollapsedIssues } from "@/hooks/use-collapsed-issues";
@@ -47,6 +48,7 @@ import { addIssueStatusPresetToProject } from "@/actions/issue-status-presets";
 import { callAction } from "@/lib/action-result";
 import { ProjectStatusIcon } from "@/components/shared/project-status-icon";
 import { LabelDot } from "@/components/issue/labels";
+import { exportTable, ISSUE_COLUMNS } from "@/lib/export";
 import { dueState } from "@/lib/due-dates";
 import { parseLabels } from "@/lib/labels";
 import { MAX_BULK_ISSUES } from "@/lib/bulk-edit";
@@ -85,10 +87,13 @@ function groupKeys(issue: IssueView, groupBy: GroupBy): string[] {
 // are the merged status names of those projects and are read-only.
 export function Board({
   issues,
+  name,
   showProject = false,
   projectId,
 }: {
   issues: IssueView[];
+  // What the page is about, for exported files.
+  name: string;
   showProject?: boolean;
   projectId?: string;
 }) {
@@ -356,6 +361,7 @@ export function Board({
             </Button>
           );
         })()}
+        <ExportMenu className="h-7" print disabled={filtered.length === 0} table={() => exportTable(name, ISSUE_COLUMNS, filtered)} />
         {(selecting || selectable.length > 0) && (
           <Button
             variant={selecting ? "default" : "outline"}

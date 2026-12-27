@@ -166,7 +166,7 @@ The sections above are the original build prompt. The live application has since
 ### Planned next
 Nothing here is built yet. Each part starts only when it is asked for, and comes after the production release if possible.
 - Step 5: saved filters on boards, and subtasks with "blocked by". Saved filters and subtasks need new tables or columns.
-- Step 6: better reports, exports and a dashboard.
+- Step 6: better reports and a dashboard.
 - With the release: an uploads volume, regular backups, versioned migrations and database indexes.
 
 ### Team access
@@ -262,6 +262,11 @@ Nothing here is built yet. Each part starts only when it is asked for, and comes
 ### Issue permissions
 - Creating issues needs `issue.create`: by default, any member of the project's team.
 - Editing an issue (all fields, including status changes from the board) is allowed for: roles with `issue.update` as All, team members whose role has it as Member, the project lead, the leader of the project's team, and the issue's creator — but the creator loses edit rights once anyone else has posted in the issue's discussion. Moving issues in and out of cycles additionally stays open to whoever may edit the cycle. Enforced in `updateIssue` via `getIssueEditAccess`; the issue panel shows a lock notice and disables editing for everyone else.
+
+### Export
+- Boards offer Excel, CSV and Print / PDF, reports Excel and CSV (they already had Print / PDF). The menu is `src/components/shared/export-menu.tsx`; `DataTable` shows it when given `exportAs`.
+- Files are made in the browser by `src/lib/export.ts` from the rows the page already has, after its search, filters and order. There is no export route, so there are no extra permissions to check; don't add columns the page's viewers may not see.
+- The Excel file is written without a library. Text is stored as text, and CSV cells that start like a formula get an apostrophe, so nothing typed into an issue can run in Excel.
 
 ### Bulk edits
 - "Select" on any board or list lets people tick issues they may edit and change status, priority, due date, one assignee or one label for all of them. The UI is `src/components/board/bulk-edit-bar.tsx` and `selectable-issue.tsx`; types and the limit of 100 are in `src/lib/bulk-edit.ts`.

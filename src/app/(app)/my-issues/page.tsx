@@ -13,7 +13,7 @@ export default async function MyIssuesPage() {
         <ListChecks className="h-4 w-4 text-muted-foreground" />
         <h1 className="text-sm font-semibold text-foreground">My Issues</h1>
       </header>
-      <Board issues={issues} showProject />
+      <Board issues={issues} name="My issues" showProject />
     </div>
   );
 }

@@ -4,8 +4,21 @@ import * as React from "react";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { UserAvatar } from "@/components/shared/user-avatar";
+import { dayOf, type ExportColumn } from "@/lib/export";
 import { formatDate } from "@/lib/utils";
 import type { ProjectStatusReportRow } from "@/lib/data";
+
+const EXPORT_COLUMNS: ExportColumn<ProjectStatusReportRow>[] = [
+  { header: "Project", value: (p) => p.name, width: 36 },
+  { header: "Draft", value: (p) => (p.isDraft ? "Yes" : "No"), width: 8 },
+  { header: "Team", value: (p) => p.team.name, width: 24 },
+  { header: "Lead", value: (p) => p.lead.name, width: 24 },
+  { header: "Status", value: (p) => p.status },
+  { header: "Start date", value: (p) => dayOf(p.startDate), width: 12 },
+  { header: "Target date", value: (p) => dayOf(p.targetDate), width: 12 },
+  { header: "Issues", value: (p) => p.total, width: 9 },
+  { header: "Progress %", value: (p) => p.progressPct, width: 12 },
+];
 
 export function ReportsProjectsTable({ projects }: { projects: ProjectStatusReportRow[] }) {
   const [search, setSearch] = React.useState("");
@@ -99,6 +112,7 @@ export function ReportsProjectsTable({ projects }: { projects: ProjectStatusRepo
       searchValue={search}
       onSearchChange={setSearch}
       searchPlaceholder="Search project, team, lead..."
+      exportAs={{ name: "Project progress", columns: EXPORT_COLUMNS }}
       emptyMessage="No projects match your filters."
       filters={
         <>
