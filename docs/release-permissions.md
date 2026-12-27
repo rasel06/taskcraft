@@ -1,10 +1,10 @@
 # Release checklist: CRUD permissions, login safety, due dates, Inbox and issue settings
 
-For whoever releases the `main` branch to production. It includes the permissions, login safety, due dates, Inbox, settings pages, draft projects, search and issue title work: commit `2534e70` or later. The build must also include the Next.js 16.5.3 upgrade, which closes critical security holes; `package.json` shows the version.
+For whoever releases the `main` branch to production. It includes the permissions, login safety, due dates, Inbox, settings pages, draft projects, search and issue title work, plus bulk edits, export, the Trash, saved filters, subtasks, "blocked by" and the Dashboard: commit `bb3e0f9` or later. The build must also include the Next.js 16.5.3 upgrade, which closes critical security holes; `package.json` shows the version.
 
 The new version ignores the old permission keys, so the database has to be prepared **before** the new app starts. The preparation only adds data, and the current app keeps working while you do it. People are only interrupted during step 6.
 
-Every command for the database, uploads, images and rollback was rehearsed on a throwaway copy with Podman, except pushing and pulling images and the `docker compose` commands.
+Every command for the database, uploads, images and rollback was rehearsed on a throwaway copy with Podman, except pushing and pulling images and the `docker compose` commands. The edited `docker-compose.yml` was only checked with `podman-compose config`. The last rehearsal, on 2026-12-27, used `bb3e0f9`.
 
 ## Two things that can go badly wrong
 
@@ -37,6 +37,7 @@ docker run --rm "$NEW-tools" find /app -name seed.js -not -path "*/node_modules/
 - [ ] The team knows that the Inbox now lists what others did instead of their assigned issues, which are under My Issues. It starts empty.
 - [ ] The team knows that everyone gets one reminder a day in their Inbox, and on Telegram if they linked it, from 9:00, listing their issues that are overdue, or due today or tomorrow. Nobody gets one until due dates are set.
 - [ ] The team knows that deleted issues now go to the Trash, where they can be restored for 30 days.
+- [ ] The team knows about the other new features: changing several issues at once, exporting a list, saved filters, subtasks, "blocked by" and the Dashboard. The user manual covers them.
 - [ ] Someone who knows the projects is available to review the plan in step 5.
 
 ## 1. Prepare the server
@@ -86,7 +87,7 @@ find "$WORK/uploads" -type f | wc -l
 
 - [ ] Copy `before.dump` and `uploads` to another machine.
 
-## 4. Add the new columns and table
+## 4. Add the new columns and tables
 
 Preview first:
 
@@ -205,6 +206,10 @@ In the browser:
 - [ ] Assigning someone an issue shows up in their Inbox, with a number in the sidebar.
 - [ ] **Admin:** can add a label under Settings → Issues → Labels. If not, step 5 was skipped or ran with an older tools image.
 - [ ] An issue can be given a due date, and its card shows the date.
+- [ ] A subtask can be added to an issue, and an issue can be marked as blocked by another.
+- [ ] A test issue can be deleted, shows up in the Trash, and can be restored.
+- [ ] A filter can be saved and opened again.
+- [ ] **Member:** the Dashboard opens and only counts issues from projects they can see.
 - [ ] An attachment uploaded before the release opens, and a new one can be uploaded.
 - [ ] Someone added to a team in step 5 can open their project.
 
@@ -229,7 +234,8 @@ Know before you do:
 - The old version ignores account locks and forced password changes, and records nothing in the audit log.
 - Roles created in the new editor have no special permissions in the old version.
 - The old version has the security holes this branch fixes, so treat it as temporary.
-- Before moving forward again, repeat steps 2, 5 and 6. If the old version saved a role in the meantime, its new permissions are gone until the backfill adds them again, and custom changes have to be redone by hand.
+- The old version doesn't show subtasks, "blocked by", due dates or saved filters, but keeps them. Issues deleted in it skip the Trash and can't be restored.
+- Before moving forward again, move the old plans aside with `mkdir -p "$WORK/old-plans" && mv "$WORK"/plan-*.json "$WORK/old-plans/"`. The backfill won't overwrite a plan, so the next command would apply the old one. Then repeat steps 2, 5 and 6. If the old version saved a role in the meantime, its new permissions are gone until the backfill adds them again, and custom changes have to be redone by hand.
 
 Restore the database only if its data is actually damaged. **This permanently loses everything done since the backup:**
 
