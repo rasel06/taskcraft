@@ -87,12 +87,15 @@ export function Board({
   name,
   showProject = false,
   projectId,
+  initial,
 }: {
   issues: IssueView[];
   // What the page is about, for exported files.
   name: string;
   showProject?: boolean;
   projectId?: string;
+  // Filters to start with. Give the board another key to start over with others.
+  initial?: Partial<Pick<BoardSetup, "due" | "quiet" | "blocked">>;
 }) {
   const router = useRouter();
   const [search, setSearch] = React.useState("");
@@ -101,10 +104,10 @@ export function Board({
   const [layout, setLayout] = React.useState<Layout>("board");
   const [dragIssueId, setDragIssueId] = React.useState<string | null>(null);
   const [priorityFilter, setPriorityFilter] = React.useState<string[]>([]);
-  const [dueFilter, setDueFilter] = React.useState<DueFilter[]>([]);
+  const [dueFilter, setDueFilter] = React.useState<DueFilter[]>(initial?.due ?? []);
   const [labelFilter, setLabelFilter] = React.useState<string[]>([]);
-  const [quietOnly, setQuietOnly] = React.useState(false);
-  const [blockedOnly, setBlockedOnly] = React.useState(false);
+  const [quietOnly, setQuietOnly] = React.useState(initial?.quiet ?? false);
+  const [blockedOnly, setBlockedOnly] = React.useState(initial?.blocked ?? false);
   // Bulk edits: null unless issues are being selected.
   const [selectedIds, setSelectedIds] = React.useState<string[] | null>(null);
   const selecting = selectedIds !== null;

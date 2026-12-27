@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Inbox, ListChecks, LayoutGrid, Map, BarChart3, Plus, FolderKanban, PanelLeftClose, PanelLeftOpen, Menu, Users, UsersRound, ScrollText, Trash2 } from "lucide-react";
+import { Gauge, Inbox, ListChecks, LayoutGrid, Map, BarChart3, Plus, FolderKanban, PanelLeftClose, PanelLeftOpen, Menu, Users, UsersRound, ScrollText, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStoredValue } from "@/lib/use-stored-value";
 import { SearchModal } from "@/components/search/search-modal";
@@ -18,6 +18,7 @@ import type { TeamWithProjects, UserLite } from "@/lib/types";
 import type { IssueStatusPresetDef } from "@/lib/project-status";
 
 const CORE_LINKS = [
+  { href: "/dashboard", label: "Dashboard", icon: Gauge },
   { href: "/inbox", label: "Inbox", icon: Inbox },
   { href: "/my-issues", label: "My Issues", icon: ListChecks },
   { href: "/projects", label: "Projects", icon: FolderKanban },

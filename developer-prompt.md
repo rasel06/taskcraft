@@ -165,7 +165,7 @@ The sections above are the original build prompt. The live application has since
 
 ### Planned next
 Nothing here is built yet. Each part starts only when it is asked for, and comes after the production release if possible.
-- Step 6: better reports and a dashboard.
+- Better reports.
 - With the release: an uploads volume, regular backups, versioned migrations and database indexes.
 
 ### Team access
@@ -271,6 +271,10 @@ Nothing here is built yet. Each part starts only when it is asked for, and comes
 - "Saved" on any board keeps its search, filters, group, order and layout under a name. A saved filter belongs to one person and works on every board; there is no permission for it and no sharing. The menu is `src/components/board/saved-filters.tsx`, the actions are in `src/actions/saved-filters.ts`.
 - `BoardSetup` in `src/lib/saved-filters.ts` describes how a board is set up. Something new to filter by must be added there, to `readSetup()`, and to the board's `applySetup()`. `readSetup()` drops what it doesn't know, so older saved filters keep working.
 - Saving under a name that exists replaces that filter. Labels are in a column of their own so that renaming a label can reach them.
+
+### Dashboard
+- `/dashboard` shows how many open issues the signed-in person has, which of those need attention (overdue, due soon, blocked, or over their time limit), and the progress of unfinished, published projects they can see. The numbers come from `src/lib/dashboard.ts`, worked out on each visit with the same rules as the badges on boards.
+- Each number opens My Issues with the matching filter (`/my-issues?show=overdue`, `soon`, `blocked` or `quiet`). People still land in the Inbox after signing in.
 
 ### Subtasks and blockers
 - `Issue.parentId` makes an issue a subtask. Subtasks go one level deep and stay in their parent's project; otherwise they are ordinary issues, on boards, in reports and in cycles. `IssueBlock` says which issue waits for which, across projects, never in a circle. The rules are in `src/lib/issue-links.ts`; `lockLinks()` must come first in any transaction that changes links.
