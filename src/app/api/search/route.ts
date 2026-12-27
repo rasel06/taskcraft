@@ -54,6 +54,7 @@ export async function GET(request: NextRequest) {
       status: i.status,
       priority: i.priority,
       projectId: i.projectId,
+      parentId: i.parentId,
       projectName: i.project.name,
       teamIdentifier: i.project.team.identifier,
     })),

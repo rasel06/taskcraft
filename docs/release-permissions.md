@@ -98,11 +98,12 @@ tools npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel p
 
 - on `Project`: `ADD COLUMN "creatorId" TEXT` and its foreign key
 - on `User`: `ADD COLUMN` for `failedLogins`, `lockedUntil`, `mustChangePassword` and `dueRemindedOn`
-- on `Issue`: `ADD COLUMN "dueDate"` and its index
+- on `Issue`: `ADD COLUMN` for `dueDate` and `parentId`, an index for each, and a foreign key for `parentId`
 - `CREATE TABLE "AuditEvent"` and its two indexes
 - `CREATE TABLE "Notification"` and `"NotificationMute"`, with one index and six foreign keys
 - `CREATE TABLE` for `"IssueLabel"`, `"IssueTemplate"` and `"ResponseLimit"`, and two unique indexes
 - `CREATE TABLE "TrashedIssue"`, with two indexes and one foreign key
+- `CREATE TABLE "IssueBlock"`, with one index and two foreign keys
 - `CREATE TABLE "SavedFilter"`, with one unique index and one foreign key
 
 **Stop if there is any `DROP` or any other table**: production then differs from what this release was tested with.

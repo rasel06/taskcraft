@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, getIssueEditAccess } from "@/lib/auth";
-import { getProjectIssues, getAllUsers, getProjectStatuses, getIssueStatuses, getActivityReferenceNames, getIssueStatusPresets } from "@/lib/data";
+import { getProjectIssues, getAllUsers, getProjectStatuses, getIssueLinks, getIssueStatuses, getActivityReferenceNames, getIssueStatusPresets } from "@/lib/data";
 import { ProjectIssueStatusesProvider } from "@/components/shared/issue-statuses-context";
 import { commentWhere, isAllowed, projectWhere, statusAccess } from "@/lib/policy";
 import { AccessDenied } from "@/components/shared/access-denied";
@@ -83,7 +83,7 @@ export default async function ProjectPage({
         },
       })
     : null;
-  const [editAccess, canDeleteIssue, canComment, editableComments, deletableComments, activityNames] = fullSelectedIssue
+  const [editAccess, canDeleteIssue, canComment, editableComments, deletableComments, activityNames, links] = fullSelectedIssue
     ? await Promise.all([
         getIssueEditAccess(fullSelectedIssue.id, user),
         isAllowed(user, { action: "issue.delete", issueId: fullSelectedIssue.id }),
@@ -91,8 +91,9 @@ export default async function ProjectPage({
         prisma.issueComment.findMany({ where: { issueId: fullSelectedIssue.id, AND: commentWhere(user, "comment.update") }, select: { id: true } }),
         prisma.issueComment.findMany({ where: { issueId: fullSelectedIssue.id, AND: commentWhere(user, "comment.delete") }, select: { id: true } }),
         getActivityReferenceNames(fullSelectedIssue.activity),
+        getIssueLinks(fullSelectedIssue.id, user),
       ])
-    : [null, false, false, [], [], {}];
+    : [null, false, false, [], [], {}, { parent: null, subtasks: [], blockedBy: [], blocking: [] }];
   const editableCommentIds = new Set(editableComments.map((c) => c.id));
   const deletableCommentIds = new Set(deletableComments.map((c) => c.id));
 
@@ -189,6 +190,7 @@ export default async function ProjectPage({
               user: a.user,
             })),
             activityNames,
+            links,
             comments: fullSelectedIssue.comments.map((c) => ({
               id: c.id,
               body: c.body,
@@ -205,6 +207,7 @@ export default async function ProjectPage({
           currentUser={user ? { id: user.id, name: user.name, avatarUrl: user.avatarUrl } : undefined}
           canDelete={canDeleteIssue}
           canComment={canComment}
+          canAddSubtask={canCreateIssue}
           canEdit={editAccess?.canEdit ?? false}
           editBlockedReason={editAccess?.reason}
           initialTab={view === "activity" ? "activity" : "discussion"}

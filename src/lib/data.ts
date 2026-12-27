@@ -12,7 +12,7 @@ import {
   type ProjectStatusDef,
 } from "@/lib/project-status";
 import type { TeamWithProjects, UserLite, ProjectOverview, CycleOverview, CycleStatus } from "@/lib/types";
-import type { IssueView } from "@/lib/issue-view";
+import type { IssueLink, IssueLinks, IssueView } from "@/lib/issue-view";
 import type { IssueOptions } from "@/lib/labels";
 import { setupFromRow, type SavedFilterDef } from "@/lib/saved-filters";
 
@@ -40,6 +40,7 @@ type RawIssue = {
   projectId: string;
   cycleId: string | null;
   dueDate: Date | null;
+  parentId: string | null;
   assignees: { user: { id: string; name: string; avatarUrl: string | null } }[];
   milestone: { name: string } | null;
   project: { name: string; team: { identifier: string; id: string } };
@@ -49,12 +50,21 @@ type RawIssue = {
 };
 
 async function toIssueViews(issues: RawIssue[], user: AuthUser): Promise<IssueView[]> {
+  const ids = issues.map((i) => i.id);
+  const [subtasks, blocks] = await Promise.all([
+    prisma.issue.findMany({ where: { parentId: { in: ids } }, select: { parentId: true, projectId: true, status: true } }),
+    prisma.issueBlock.findMany({
+      where: { blockedId: { in: ids } },
+      orderBy: { blockerId: "asc" },
+      select: { blockedId: true, blocker: { select: { id: true, projectId: true, status: true } } },
+    }),
+  ]);
   const [editable, isClosed, limits] = await Promise.all([
     prisma.issue.findMany({
-      where: { id: { in: issues.map((i) => i.id) }, AND: issueWhere(user, "issue.update") },
+      where: { id: { in: ids }, AND: issueWhere(user, "issue.update") },
       select: { id: true },
     }),
-    getClosedIssueStatusLookup(issues.map((i) => i.projectId)),
+    getClosedIssueStatusLookup([...issues, ...blocks.map((b) => b.blocker)].map((i) => i.projectId)),
     getResponseLimits(),
   ]);
   const editableIds = new Set(editable.map((i) => i.id));
@@ -62,8 +72,19 @@ async function toIssueViews(issues: RawIssue[], user: AuthUser): Promise<IssueVi
     issues.filter((i) => limits[i.priority] && !isClosed(i.projectId, i.status)),
     limits,
   );
+  const progress = new Map<string, { done: number; total: number }>();
+  for (const s of subtasks) {
+    const { done, total } = progress.get(s.parentId!) ?? { done: 0, total: 0 };
+    progress.set(s.parentId!, { done: done + (isClosed(s.projectId, s.status) ? 1 : 0), total: total + 1 });
+  }
+  const openBlockers = new Map<string, string[]>();
+  for (const { blockedId, blocker } of blocks) {
+    if (!isClosed(blocker.projectId, blocker.status)) openBlockers.set(blockedId, [...(openBlockers.get(blockedId) ?? []), blocker.id]);
+  }
   return issues.map((i) => ({
     ...toIssueView(i, editableIds.has(i.id), user?.id),
+    subtasks: progress.get(i.id) ?? null,
+    blockedBy: isClosed(i.projectId, i.status) ? [] : (openBlockers.get(i.id) ?? []),
     closed: isClosed(i.projectId, i.status),
     quiet: quiet.get(i.id) ?? null,
   }));
@@ -118,7 +139,7 @@ export async function getLabelUsage(): Promise<Record<string, number>> {
   return Object.fromEntries(rows.map((r) => [r.name, r.count]));
 }
 
-function toIssueView(issue: RawIssue, canEdit: boolean, currentUserId?: string): Omit<IssueView, "closed" | "quiet"> {
+function toIssueView(issue: RawIssue, canEdit: boolean, currentUserId?: string): Omit<IssueView, "closed" | "quiet" | "subtasks" | "blockedBy"> {
   const latestComment = issue.comments[0];
   const lastViewedAt = (issue.lastViews || undefined)?.[0]?.viewedAt ?? null;
   const hasNewDiscussion =
@@ -139,6 +160,7 @@ function toIssueView(issue: RawIssue, canEdit: boolean, currentUserId?: string):
     milestoneName: issue.milestone?.name ?? null,
     cycleId: issue.cycleId,
     dueDate: toDay(issue.dueDate),
+    parentId: issue.parentId,
     assignees: issue.assignees.map((a) => a.user),
     attachments: parseIssueAttachments(issue.attachments),
     commentCount: issue._count.comments,
@@ -170,6 +192,53 @@ export async function getProjectIssues(projectId: string, user: AuthUser): Promi
     include: issueInclude(user?.id),
   });
   return toIssueViews(issues, user);
+}
+
+const linkSelect = {
+  id: true,
+  title: true,
+  status: true,
+  projectId: true,
+  assignees: { select: { user: { select: { id: true, name: true, avatarUrl: true } } } },
+} as const;
+
+// What an issue is linked to. Of issues the user can't open, only the id and
+// whether they are closed.
+export async function getIssueLinks(issueId: string, user: AuthUser): Promise<IssueLinks> {
+  const issue = await prisma.issue.findUniqueOrThrow({
+    where: { id: issueId },
+    select: {
+      parent: { select: linkSelect },
+      subtasks: { select: linkSelect, orderBy: { number: "asc" } },
+      blockedBy: { select: { blocker: { select: linkSelect } }, orderBy: { blockerId: "asc" } },
+      blocking: { select: { blocked: { select: linkSelect } }, orderBy: { blockedId: "asc" } },
+    },
+  });
+  const blockedBy = issue.blockedBy.map((b) => b.blocker);
+  const blocking = issue.blocking.map((b) => b.blocked);
+  const projectIds = [...new Set([...(issue.parent ? [issue.parent] : []), ...issue.subtasks, ...blockedBy, ...blocking].map((i) => i.projectId))];
+  const [isClosed, readable] = await Promise.all([
+    getClosedIssueStatusLookup(projectIds),
+    prisma.project.findMany({ where: { id: { in: projectIds }, AND: projectWhere(user, "project.read") }, select: { id: true } }),
+  ]);
+  const readableIds = new Set(readable.map((p) => p.id));
+  const toLink = (i: (typeof blockedBy)[number]): IssueLink => {
+    const visible = readableIds.has(i.projectId);
+    return {
+      id: i.id,
+      projectId: i.projectId,
+      title: visible ? i.title : null,
+      status: visible ? i.status : null,
+      closed: isClosed(i.projectId, i.status),
+      assignees: visible ? i.assignees.map((a) => a.user) : [],
+    };
+  };
+  return {
+    parent: issue.parent && toLink(issue.parent),
+    subtasks: issue.subtasks.map(toLink),
+    blockedBy: blockedBy.map(toLink),
+    blocking: blocking.map(toLink),
+  };
 }
 
 export async function getTeamIssues(teamId: string, user: AuthUser): Promise<IssueView[]> {

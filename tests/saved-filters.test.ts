@@ -43,7 +43,7 @@ after(async () => {
 test("a saved filter comes back as it was", async () => {
   const everything: BoardSetup = {
     search: "ঋণ, “50%”", groupBy: "assignee", orderBy: "due", layout: "list",
-    priorities: ["High", "Urgent"], due: ["overdue", "none"], quiet: true, labels: [L("a"), L("b")],
+    priorities: ["High", "Urgent"], due: ["overdue", "none"], quiet: true, blocked: true, labels: [L("a"), L("b")],
   };
   await filters.saveFilter({ name: "  Mine ", setup: everything });
   const [saved, ...others] = await getSavedFilters(ids.ann);

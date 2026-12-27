@@ -27,6 +27,8 @@ export const ACTIVITY_FIELD_LABELS: Record<string, string> = {
   labels: "Labels",
   attachments: "Attachments",
   dueDate: "Due date",
+  parentId: "Parent",
+  blockedBy: "Blocked by",
 };
 
 export function formatActivityValue(field: string, value: string | null, resolve: NameResolver): string {
@@ -37,6 +39,7 @@ export function formatActivityValue(field: string, value: string | null, resolve
   }
   if (!value) return "—";
   if (field === "dueDate") return formatDay(value);
+  if (field === "blockedBy") return value.split(",").join(", ");
   if (field === "milestoneId" || field === "cycleId") return resolve(value) ?? "Unknown";
   if (field === "description" || field === "title") return value.length > 40 ? `${value.slice(0, 40)}…` : value;
   return value;
@@ -45,6 +48,8 @@ export function formatActivityValue(field: string, value: string | null, resolve
 export function renderActivityText(entry: IssueActivityEntry, resolve: NameResolver): React.ReactNode {
   if (entry.field === "created") return "created this issue";
   if (entry.field === "restored") return "restored this issue from the trash";
+  if (entry.field === "subtask_added") return <>added the subtask <span className="text-foreground">{entry.toValue}</span></>;
+  if (entry.field === "subtask_removed") return <>removed the subtask <span className="text-foreground">{entry.toValue}</span></>;
   if (entry.field === "comment") return <>commented: <span className="text-foreground">“{entry.toValue}”</span></>;
   if (entry.field === "comment_reply")
     return (

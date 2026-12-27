@@ -181,6 +181,6 @@ test("the trash knows every relation of an issue", () => {
   const relations = (name: string) =>
     Prisma.dmmf.datamodel.models.find((m) => m.name === name)!.fields.filter((f) => f.kind === "object").map((f) => f.name).sort();
   const update = "teach src/lib/trash.ts about the new relation, then list it here";
-  assert.deepEqual(relations("Issue"), ["activity", "assignees", "comments", "creator", "cycle", "lastViews", "milestone", "notifications", "project"], update);
+  assert.deepEqual(relations("Issue"), ["activity", "assignees", "blockedBy", "blocking", "comments", "creator", "cycle", "lastViews", "milestone", "notifications", "parent", "project", "subtasks"], update);
   assert.deepEqual(relations("IssueComment"), ["attachments", "issue", "notifications", "parent", "replies", "user"], update);
 });

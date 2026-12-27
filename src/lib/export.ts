@@ -46,6 +46,8 @@ export const ISSUE_COLUMNS: ExportColumn<IssueView>[] = [
   { header: "Assignees", value: (i) => i.assignees.map((a) => a.name).join(", "), width: 28 },
   { header: "Labels", value: (i) => parseLabels(i.labels).join(", "), width: 20 },
   { header: "Milestone", value: (i) => i.milestoneName, width: 18 },
+  { header: "Parent", value: (i) => i.parentId, width: 12 },
+  { header: "Blocked by", value: (i) => i.blockedBy.join(", "), width: 16 },
   { header: "Due date", value: (i) => day(i.dueDate), width: 12 },
   { header: "Created", value: (i) => dayOf(i.createdAt), width: 12 },
   { header: "Comments", value: (i) => i.commentCount, width: 11 },

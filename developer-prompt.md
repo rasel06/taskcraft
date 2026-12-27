@@ -165,7 +165,6 @@ The sections above are the original build prompt. The live application has since
 
 ### Planned next
 Nothing here is built yet. Each part starts only when it is asked for, and comes after the production release if possible.
-- Step 5: subtasks with "blocked by", which need new tables or columns.
 - Step 6: better reports and a dashboard.
 - With the release: an uploads volume, regular backups, versioned migrations and database indexes.
 
@@ -272,6 +271,13 @@ Nothing here is built yet. Each part starts only when it is asked for, and comes
 - "Saved" on any board keeps its search, filters, group, order and layout under a name. A saved filter belongs to one person and works on every board; there is no permission for it and no sharing. The menu is `src/components/board/saved-filters.tsx`, the actions are in `src/actions/saved-filters.ts`.
 - `BoardSetup` in `src/lib/saved-filters.ts` describes how a board is set up. Something new to filter by must be added there, to `readSetup()`, and to the board's `applySetup()`. `readSetup()` drops what it doesn't know, so older saved filters keep working.
 - Saving under a name that exists replaces that filter. Labels are in a column of their own so that renaming a label can reach them.
+
+### Subtasks and blockers
+- `Issue.parentId` makes an issue a subtask. Subtasks go one level deep and stay in their parent's project; otherwise they are ordinary issues, on boards, in reports and in cycles. `IssueBlock` says which issue waits for which, across projects, never in a circle. The rules are in `src/lib/issue-links.ts`; `lockLinks()` must come first in any transaction that changes links.
+- They only inform: a blocked issue, or one with open subtasks, can still be closed. "Blocked" counts open blockers, and closed issues are never blocked.
+- Adding a new subtask needs `issue.create`. Making an existing issue a subtask, and changing what blocks an issue, needs the right to edit that issue. Blockers are changed one at a time (`addBlockerId`, `removeBlockerId` in `updateIssue`), so people don't overwrite each other.
+- `getIssueLinks()` gives only the ID, and whether it's closed, of linked issues the viewer can't open.
+- Deleting an issue keeps its subtasks as separate issues; restoring it puts back the links that are still possible.
 
 ### Trash
 - Deleting an issue moves it out of `Issue` into `TrashedIssue`, whole, as JSON: its fields, assignees, activity, comments and views (`src/lib/trash.ts`). So queries on issues never need to leave out deleted ones. Projects, comments and everything else are still deleted for good.
