@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Inbox, ListChecks, LayoutGrid, Map, BarChart3, Plus, FolderKanban, PanelLeftClose, PanelLeftOpen, Menu, Users, UsersRound, ScrollText } from "lucide-react";
+import { Inbox, ListChecks, LayoutGrid, Map, BarChart3, Plus, FolderKanban, PanelLeftClose, PanelLeftOpen, Menu, Users, UsersRound, ScrollText, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStoredValue } from "@/lib/use-stored-value";
 import { SearchModal } from "@/components/search/search-modal";
@@ -40,7 +40,7 @@ export function Sidebar({
   currentUser: UserLite | null;
   users: UserLite[];
   teams: TeamWithProjects[];
-  permissions?: { canManageMembers: boolean; canViewAuditLog: boolean; canCreateProjects: boolean };
+  permissions?: { canManageMembers: boolean; canViewAuditLog: boolean; canUseTrash: boolean; canCreateProjects: boolean };
   // Preset library for the New Project workflow picker (only loaded for creators).
   issueStatusPresets?: IssueStatusPresetDef[];
   unreadCount: number;
@@ -68,6 +68,7 @@ export function Sidebar({
   const manageLinks = [
     permissions?.canManageMembers && { href: "/members", label: "Members", icon: Users },
     permissions?.canViewAuditLog && { href: "/audit-log", label: "Audit Log", icon: ScrollText },
+    permissions?.canUseTrash && { href: "/trash", label: "Trash", icon: Trash2 },
   ].filter((l): l is { href: string; label: string; icon: typeof Users } => Boolean(l));
 
   return (

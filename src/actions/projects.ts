@@ -8,6 +8,7 @@ import { dispatchNotification, projectRecipients, appUrl } from "@/lib/notify";
 import { getProjectStatuses, getIssueStatusPresets, workflowRowsFromPresets } from "@/lib/data";
 import { parseIssueAttachments } from "@/lib/attachments";
 import { deleteUpload } from "@/lib/private-uploads";
+import { trashedFiles } from "@/lib/trash";
 import { pickFields } from "@/lib/utils";
 import { formatProjectChanges, type FieldChange } from "@/lib/notify/format";
 import {
@@ -389,7 +390,7 @@ export const removeProjectMember = reportErrors(async function (projectId: strin
  * Permission: the project's creator, or a role that may delete more widely.
  * Leading a project is not enough on its own.
  *
- * Dependencies: issues, milestones, members and the issue-workflow rows are
+ * Dependencies: issues (also those in the trash), milestones, members and the issue-workflow rows are
  * removed by the database (onDelete: Cascade). The only things the cascade
  * can't reach are the uploaded files on disk, so their paths are collected
  * before the delete and removed afterwards to avoid orphaning them.
@@ -418,6 +419,7 @@ export const deleteProject = reportErrors(async function (projectId: string) {
     for (const a of parseIssueAttachments(issue.attachments)) files.push(a.url);
     for (const c of issue.comments) for (const a of c.attachments) files.push(a.url);
   }
+  files.push(...(await trashedFiles(projectId)));
 
   await prisma.$transaction([
     prisma.project.delete({ where: { id: projectId } }),

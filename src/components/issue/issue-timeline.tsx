@@ -15,6 +15,7 @@ import {
   Paperclip,
   Pencil,
   RefreshCw,
+  RotateCcw,
   Repeat,
   Tag,
   Trash2,
@@ -188,6 +189,7 @@ function Quote({ children }: { children: React.ReactNode }) {
 
 const NODE_STYLE: Record<string, { icon: React.ComponentType<{ className?: string }>; ring: string }> = {
   created: { icon: CirclePlus, ring: "bg-emerald-50 text-emerald-600 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-400 dark:ring-emerald-900" },
+  restored: { icon: RotateCcw, ring: "bg-emerald-50 text-emerald-600 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-400 dark:ring-emerald-900" },
   assignees: { icon: Users, ring: "bg-sky-50 text-sky-600 ring-sky-200 dark:bg-sky-950/60 dark:text-sky-400 dark:ring-sky-900" },
   comment: { icon: MessageCircle, ring: "bg-indigo-50 text-indigo-600 ring-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-400 dark:ring-indigo-900" },
   comment_reply: { icon: MessageSquareReply, ring: "bg-indigo-50 text-indigo-600 ring-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-400 dark:ring-indigo-900" },
@@ -255,6 +257,8 @@ function EventBody({
           )}
         </div>
       );
+    case "restored":
+      return <span>restored the issue from the trash</span>;
     case "status":
       return (
         <div className="flex flex-col gap-1">

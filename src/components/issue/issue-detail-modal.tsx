@@ -45,6 +45,7 @@ import { PriorityIcon } from "@/components/shared/priority-icon";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { TeamIconBadge } from "@/components/shared/team-icon";
 import { updateIssue, deleteIssue } from "@/actions/issues";
+import { restoreIssue } from "@/actions/trash";
 import { markIssueViewed } from "@/actions/comments";
 import { inboxChanged } from "@/components/inbox/use-unread-count";
 import { callAction } from "@/lib/action-result";
@@ -54,6 +55,7 @@ import { DueBadge, DueDatePicker } from "@/components/issue/due-date";
 import { dueState } from "@/lib/due-dates";
 import { isClosedCategory } from "@/lib/project-status";
 import { PRIORITIES } from "@/lib/constants";
+import { TRASH_DAYS } from "@/lib/trash-days";
 import { useProjectIssueStatuses } from "@/components/shared/issue-statuses-context";
 import { formatDate } from "@/lib/utils";
 import {
@@ -238,11 +240,24 @@ export function IssueDetailModal({
     });
   }
 
+  async function undoDelete() {
+    try {
+      await callAction(restoreIssue(issue.id));
+      toast.success(`${issue.id} restored`);
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to restore the issue");
+    }
+  }
+
   async function handleDelete() {
     setDeleting(true);
     try {
       await callAction(deleteIssue(issue.id));
-      toast.success(`${issue.id} deleted`);
+      toast.success(`${issue.id} moved to the trash`, {
+        duration: 10_000,
+        action: { label: "Undo", onClick: undoDelete },
+      });
       setConfirmDelete(false);
       setOpen(false);
     } catch (err) {
@@ -699,8 +714,8 @@ export function IssueDetailModal({
             <DialogHeader>
               <DialogTitle>Delete {issue.id}?</DialogTitle>
               <DialogDescription>
-                &ldquo;{issue.title}&rdquo; and its discussion will be
-                permanently deleted. This can&apos;t be undone.
+                &ldquo;{issue.title}&rdquo; and its discussion move to the
+                trash. You can restore them there for {TRASH_DAYS} days.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter className="justify-end">

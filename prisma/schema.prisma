@@ -223,6 +223,7 @@ model Project {
   members     ProjectMember[]
   issueStatuses IssueStatus[]
   notifications Notification[]
+  trashedIssues TrashedIssue[]
 
   @@unique([teamId, name])
 }
@@ -350,6 +351,26 @@ model Issue {
 }
 
 // Many-to-many: an issue can have multiple assignees.
+// A deleted issue, kept whole so it can be restored (src/lib/trash.ts).
+model TrashedIssue {
+  // The issue's own id. Ids are never given out twice.
+  id            String   @id
+  title         String
+  projectId     String
+  deletedAt     DateTime @default(now())
+  deletedById   String
+  deletedByName String
+  // Paths of its uploads, a line for each, for deleting them with it.
+  files         String   @default("")
+  // The Issue row with its assignees, activity, comments and views.
+  data          Json
+
+  project       Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([deletedAt])
+}
+
 model IssueAssignee {
   id         String   @id @default(cuid())
   issueId    String

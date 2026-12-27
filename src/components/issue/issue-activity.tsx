@@ -44,6 +44,7 @@ export function formatActivityValue(field: string, value: string | null, resolve
 
 export function renderActivityText(entry: IssueActivityEntry, resolve: NameResolver): React.ReactNode {
   if (entry.field === "created") return "created this issue";
+  if (entry.field === "restored") return "restored this issue from the trash";
   if (entry.field === "comment") return <>commented: <span className="text-foreground">“{entry.toValue}”</span></>;
   if (entry.field === "comment_reply")
     return (
