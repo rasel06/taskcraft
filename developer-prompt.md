@@ -268,6 +268,12 @@ Nothing here is built yet. Each part starts only when it is asked for, and comes
 - Files are made in the browser by `src/lib/export.ts` from the rows the page already has, after its search, filters and order. There is no export route, so there are no extra permissions to check; don't add columns the page's viewers may not see.
 - The Excel file is written without a library. Text is stored as text, and CSV cells that start like a formula get an apostrophe, so nothing typed into an issue can run in Excel.
 
+### Trash
+- Deleting an issue moves it out of `Issue` into `TrashedIssue`, whole, as JSON: its fields, assignees, activity, comments and views (`src/lib/trash.ts`). So queries on issues never need to leave out deleted ones. Projects, comments and everything else are still deleted for good.
+- Whoever may delete an issue may also restore it or delete it for good (`trashWhere` in `src/lib/policy.ts`); for the Own scope that is what they deleted, and projects or teams they lead.
+- Restoring keeps ids and dates. Links to things deleted in the meantime are dropped, an unknown status becomes the project's default, and Inbox entries don't come back. A new relation on `Issue` must be added to `WHOLE_ISSUE` and to the restore; `tests/trash.test.ts` fails until that is done.
+- Uploaded files stay until the issue is deleted for good. In production `src/instrumentation.ts` empties what is older than 30 days (`TRASH_DAYS`), every hour. Deleting a project takes its trash with it.
+
 ### Bulk edits
 - "Select" on any board or list lets people tick issues they may edit and change status, priority, due date, one assignee or one label for all of them. The UI is `src/components/board/bulk-edit-bar.tsx` and `selectable-issue.tsx`; types and the limit of 100 are in `src/lib/bulk-edit.ts`.
 - `updateIssues` checks and saves each issue on its own through `saveIssue()`, the same code as `updateIssue`, so permissions, history and rules can't differ. It returns which issues changed, already matched, or were refused and why; it only fails as a whole when every issue was refused.

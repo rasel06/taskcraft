@@ -30,6 +30,8 @@ export const AUDIT_ACTIONS = {
   "project.lead_changed": { label: "Changed a project lead", group: "teams" },
   "project.deleted": { label: "Deleted a project", group: "deleted" },
   "issue.deleted": { label: "Deleted an issue", group: "deleted" },
+  "issue.restored": { label: "Restored an issue", group: "deleted" },
+  "issue.purged": { label: "Deleted an issue for good", group: "deleted" },
   "comment.deleted": { label: "Deleted a comment", group: "deleted" },
   "milestone.deleted": { label: "Deleted a milestone", group: "deleted" },
   "cycle.deleted": { label: "Deleted a cycle", group: "deleted" },

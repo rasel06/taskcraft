@@ -36,6 +36,7 @@ docker run --rm "$NEW-tools" find /app -name seed.js -not -path "*/node_modules/
 - [ ] The team knows that anyone still using the starting password must choose a new one at their next sign-in, and that five wrong passwords lock an account for 15 minutes.
 - [ ] The team knows that the Inbox now lists what others did instead of their assigned issues, which are under My Issues. It starts empty.
 - [ ] The team knows that everyone gets one reminder a day in their Inbox, and on Telegram if they linked it, from 9:00, listing their issues that are overdue, or due today or tomorrow. Nobody gets one until due dates are set.
+- [ ] The team knows that deleted issues now go to the Trash, where they can be restored for 30 days.
 - [ ] Someone who knows the projects is available to review the plan in step 5.
 
 ## 1. Prepare the server
@@ -101,6 +102,7 @@ tools npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel p
 - `CREATE TABLE "AuditEvent"` and its two indexes
 - `CREATE TABLE "Notification"` and `"NotificationMute"`, with one index and six foreign keys
 - `CREATE TABLE` for `"IssueLabel"`, `"IssueTemplate"` and `"ResponseLimit"`, and two unique indexes
+- `CREATE TABLE "TrashedIssue"`, with two indexes and one foreign key
 
 **Stop if there is any `DROP` or any other table**: production then differs from what this release was tested with.
 

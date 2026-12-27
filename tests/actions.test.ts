@@ -13,6 +13,7 @@ import * as membersActions from "@/actions/members";
 import * as projectsActions from "@/actions/projects";
 import * as rolesActions from "@/actions/roles";
 import * as teamsActions from "@/actions/teams";
+import * as trashActions from "@/actions/trash";
 import { unwrap } from "./unwrap";
 
 const comments = unwrap(commentsActions);
@@ -21,6 +22,7 @@ const members = unwrap(membersActions);
 const projects = unwrap(projectsActions);
 const roles = unwrap(rolesActions);
 const teams = unwrap(teamsActions);
+const trash = unwrap(trashActions);
 
 const run = randomUUID().slice(0, 8);
 const roleIds: string[] = [];
@@ -132,6 +134,7 @@ test("every server action refuses signed-out users and roles without grants", as
     createLabel: [{ name: "x", color: "#112233" }], updateLabel: ["x", { name: "x", color: "#112233" }], deleteLabel: ["x"],
     createTemplate: [{ name: "x", priority: "High", labels: [] }], updateTemplate: ["x", { name: "x", priority: "High", labels: [] }], deleteTemplate: ["x"],
     setResponseLimit: ["Urgent", 24],
+    restoreIssue: ["x"], purgeIssue: ["x"],
   };
   // These only ever touch the signed-in user's own account.
   const ownAccount = [
@@ -307,7 +310,16 @@ test("deleting an issue or a comment removes every file that went with it", asyn
   assert.equal(await existing(rest), 3, "other files stay");
 
   await issues.deleteIssue(issue.id);
+  assert.equal(await existing(rest), 3, "the trash keeps files");
+  // Nobody can take over a file that is in the trash.
+  await assert.rejects(issues.createIssue({ title: "x", status: "", priority: "High", projectId, attachments: [own] }), /already in use/);
+  await trash.purgeIssue(issue.id);
   assert.equal(await existing(rest), 0);
+
+  const last = await issues.uploadIssueAttachment(projectId, form());
+  await issues.deleteIssue((await issues.createIssue({ title: "x", status: "", priority: "High", projectId, attachments: [last] })).id);
+  await projects.deleteProject(projectId);
+  assert.equal(await existing([last]), 0, "deleting a project empties its part of the trash");
 });
 
 test("an issue can be renamed, but not left without a title", async () => {

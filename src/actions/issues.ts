@@ -6,7 +6,6 @@ import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
-import { recordAudit } from "@/lib/audit";
 
 import {
   authorize,
@@ -44,6 +43,7 @@ import {
 } from "@/lib/notify/templates";
 
 import { deleteUpload } from "@/lib/private-uploads";
+import { moveToTrash } from "@/lib/trash";
 import { assertUnclaimedUploads } from "@/lib/attachment-claims";
 import { pickFields } from "@/lib/utils";
 import { UserError, reportErrors } from "@/lib/action-result";
@@ -922,52 +922,9 @@ async function sendBulkChat(user: NonNullable<CurrentUser>, news: ChatNews[], ch
   }
 }
 
+// Moves the issue to the trash, from where it can be restored for a while.
 export const deleteIssue = reportErrors(async function (issueId: string) {
-  const actor = await authorize({ action: "issue.delete", issueId });
-
-  /*
-   * Capture attachment paths before deleting
-   * the issue: its own are stored on the Issue row,
-   * and its comments are deleted along with it.
-   */
-  const issue = await prisma.issue.findUnique({
-    where: {
-      id: issueId,
-    },
-
-    select: {
-      title: true,
-      attachments: true,
-      comments: { select: { attachments: { select: { url: true } } } },
-    },
-  });
-
-  if (!issue) {
-    throw new UserError("Issue not found");
-  }
-
-  const files = [
-    ...parseIssueAttachments(issue.attachments),
-    ...issue.comments.flatMap((comment) => comment.attachments),
-  ];
-
-  /*
-   * Delete the database record first.
-   *
-   * If this succeeds, the files are no longer
-   * referenced by the application.
-   */
-  await prisma.$transaction([
-    prisma.issue.delete({ where: { id: issueId } }),
-    recordAudit({ action: "issue.deleted", actor, target: { id: issueId, name: `${issueId} ${issue.title}` } }),
-  ]);
-
-  /*
-   * Remove the corresponding physical files
-   * from the private upload directory.
-   */
-  await Promise.all(files.map((file) => deleteUpload(file.url)));
-
+  await moveToTrash(issueId, await authorize({ action: "issue.delete", issueId }));
   revalidatePath("/", "layout");
 });
 

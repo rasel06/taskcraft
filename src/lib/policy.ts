@@ -94,6 +94,22 @@ export function issueWhere(user: PolicyUser, key: "issue.update" | "issue.delete
   return { AND: [visible, { OR: scope === "own" ? own : [...own, inTeam] }] };
 }
 
+// Deleted issues, which whoever may delete issues can restore or delete for good.
+// For "own" that is what they deleted themselves, and projects or teams they lead.
+export function trashWhere(user: PolicyUser): Prisma.TrashedIssueWhereInput {
+  const scope = scopeOf(user, "issue.delete");
+  if (!user || !scope) return NOTHING;
+  const visible: Prisma.TrashedIssueWhereInput = { project: projectWhere(user, "project.read") };
+  if (scope === "all") return visible;
+  const own: Prisma.TrashedIssueWhereInput[] = [
+    { deletedById: user.id },
+    { project: { leadId: user.id } },
+    { project: { team: { leadId: user.id } } },
+  ];
+  const inTeam: Prisma.TrashedIssueWhereInput = { project: { team: { members: { some: { userId: user.id } } } } };
+  return { AND: [visible, { OR: scope === "own" ? own : [...own, inTeam] }] };
+}
+
 export function commentWhere(user: PolicyUser, key: "comment.update" | "comment.delete"): Prisma.IssueCommentWhereInput {
   const scope = scopeOf(user, key);
   if (!user || !scope) return NOTHING;

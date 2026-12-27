@@ -36,6 +36,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     canManageMembers: hasGrant(currentUser, "member.read"),
     canViewAuditLog: hasGrant(currentUser, "audit_log.read"),
     canCreateProjects,
+    canUseTrash: hasGrant(currentUser, "issue.delete"),
   };
 
   return (

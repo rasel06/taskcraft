@@ -26,5 +26,7 @@ export async function assertUnclaimedUploads(kind: "issues" | "comments", urls: 
     kind === "comments"
       ? await prisma.issueCommentAttachment.count({ where: { url: { in: urls } } })
       : await prisma.issue.count({ where: { OR: urls.map((url) => ({ attachments: { contains: url } })) } });
-  if (used > 0) throw new UserError("This attachment is already in use");
+  // An issue in the trash still needs its files.
+  const trashed = await prisma.trashedIssue.count({ where: { OR: urls.map((url) => ({ files: { contains: url } })) } });
+  if (used + trashed > 0) throw new UserError("This attachment is already in use");
 }

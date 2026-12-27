@@ -18,6 +18,8 @@ import * as projectsActions from "@/actions/projects";
 import * as rolesActions from "@/actions/roles";
 import * as statusesActions from "@/actions/statuses";
 import * as teamsActions from "@/actions/teams";
+import * as trashActions from "@/actions/trash";
+import { moveToTrash } from "@/lib/trash";
 import { unwrap } from "./unwrap";
 
 const comments = unwrap(commentsActions);
@@ -31,6 +33,7 @@ const projects = unwrap(projectsActions);
 const roles = unwrap(rolesActions);
 const statuses = unwrap(statusesActions);
 const teams = unwrap(teamsActions);
+const trash = unwrap(trashActions);
 
 const run = randomUUID().slice(0, 8);
 
@@ -94,6 +97,8 @@ const cases: Record<string, [Row, (w: World) => Promise<unknown>]> = {
   "list who can be assigned in bulk": [READ, (w) => issues.getBulkAssignees([w.issue])],
   "plan an issue into a cycle": [TAKE_PART, (w) => issues.updateIssue(w.issue, { cycleId: w.cycle })],
   "delete an issue": [MANAGE, (w) => issues.deleteIssue(w.issue)],
+  "restore an issue": [MANAGE, (w) => trash.restoreIssue(w.trashed)],
+  "delete an issue for good": [MANAGE, (w) => trash.purgeIssue(w.trashed)],
 
   "comment": [TAKE_PART, (w) => comments.addComment(w.issue, "new")],
   "upload to a comment": [TAKE_PART, (w) => comments.uploadCommentAttachment(w.issue, upload())],
@@ -172,6 +177,8 @@ async function build() {
     },
     include: { issueStatuses: { orderBy: { position: "asc" } }, milestones: true, issues: { orderBy: { number: "asc" }, include: { comments: true } } },
   });
+  const trashed = await prisma.issue.create({ data: { id: `X${tag}-3`, number: 3, title: "x", status: "Todo", creatorId: ids.A, projectId: project.id } });
+  await moveToTrash(trashed.id, { id: ids.T, name: "T" });
   const draft = await prisma.project.create({
     data: { name: `draft-${tag}`, teamId: team.id, creatorId: ids.C, leadId: ids.L, isDraft: true, members: { create: { userId: ids.L } } },
   });
@@ -186,7 +193,7 @@ async function build() {
   ]);
   return {
     team: team.id, project: project.id, draft: draft.id, milestone: project.milestones[0].id, cycle: cycle.id,
-    issue: project.issues[0].id, discussed: project.issues[1].id, comment: project.issues[0].comments[0].id,
+    trashed: trashed.id, issue: project.issues[0].id, discussed: project.issues[1].id, comment: project.issues[0].comments[0].id,
     todo: project.issueStatuses[0].id, doing: project.issueStatuses[1].id,
     role: role.id, projectStatus: projectStatus.id, preset: preset.id, spare: spare.id, label: label.id, template: template.id, otherProjectStatus,
   };
@@ -205,7 +212,7 @@ async function snapshot(w: World) {
     sorted(await Promise.all([
       prisma.team.findUnique({
         where: { id: w.team },
-        include: { members: true, cycles: true, projects: { include: { members: true, milestones: true, issueStatuses: true, issues: { include: { comments: true, activity: true } } } } },
+        include: { members: true, cycles: true, projects: { include: { members: true, trashedIssues: true, milestones: true, issueStatuses: true, issues: { include: { comments: true, activity: true } } } } },
       }),
       prisma.workspaceRole.findMany({ where: { name: { contains: run } }, orderBy: { id: "asc" } }),
       prisma.user.findMany({ where: { email: { contains: run } }, orderBy: { id: "asc" }, select: { id: true, name: true, passwordHash: true } }),

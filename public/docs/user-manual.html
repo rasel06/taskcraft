@@ -389,6 +389,7 @@
             <tr><td class="fname">Views</td><td>Every issue you can see, from all projects, on one board.</td></tr>
             <tr><td class="fname">Roadmaps</td><td>Projects on a timeline.</td></tr>
             <tr><td class="fname">Reports</td><td>Progress by project, status and person.</td></tr>
+            <tr><td class="fname">Trash</td><td>Deleted issues you can restore, for people whose role can delete issues.</td></tr>
             <tr><td class="fname">Members, Audit Log</td><td>For people whose role includes them.</td></tr>
             <tr><td class="fname">Your name</td><td>Settings and Log out. The light, dark and system theme switch is next to it.</td></tr>
           </tbody>
@@ -478,9 +479,11 @@
       <p>Issues and comments accept images, PDFs, Word documents, and text, CSV and Markdown files, up to 10&nbsp;MB each. Images and PDFs attached to an issue open in a preview. Only people who can see the issue can open its files.</p>
 
       <h3>Deleting an issue</h3>
+      <p>If your role allows it, a <strong>Delete</strong> button appears at the top of the issue. After you confirm, the issue moves to the trash with its discussion, history and files. Select <strong>Undo</strong> in the message that follows to get it straight back.</p>
+      <p>Later, open <strong>Trash</strong> in the sidebar and select <strong>Restore</strong>. Whoever can delete an issue can also restore it. The issue comes back with its old ID. If its status, milestone or cycle was deleted in the meantime, it returns with the project's default status, or without the milestone or cycle. Inbox entries about it don't come back.</p>
       <div class="callout callout-danger">
         <p class="callout-label">Caution</p>
-        <p>If your role allows it, a <strong>Delete</strong> button appears at the top of the issue. After you confirm, the issue and its discussion are gone for good.</p>
+        <p>After 30 days in the trash an issue is deleted for good. <strong>Delete for good</strong> does that right away, and deleting a project does it for all of its issues.</p>
       </div>
     </section>
 
@@ -777,7 +780,7 @@
       <p>Only people in the project's team are listed. Add them to the team first. In a draft, also add them to the project before assigning issues to them.</p>
 
       <h4>Can I recover something I deleted?</h4>
-      <p>No. Deleting is permanent for issues, projects, comments and members.</p>
+      <p>Issues, yes: for 30 days, from the <strong>Trash</strong> in the sidebar. If you don't see it, ask your team lead or an admin. Deleting is permanent for projects, comments and members.</p>
 
       <h4>Why am I not getting Telegram messages?</h4>
       <p>Check in Settings, Notifications that Telegram says Connected and is switched on, and that the Chat switch is on for that kind of news. Comments only reach chat when someone replies to you.</p>
