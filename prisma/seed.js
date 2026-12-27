@@ -129,7 +129,7 @@ async function main() {
 
   ]);
 
-  const frontend = await prisma.team.create({
+  await prisma.team.create({
     data: {
       name: "Frontend",
       identifier: "FRO",
@@ -147,7 +147,7 @@ async function main() {
     },
   });
 
-  const platform = await prisma.team.create({
+  await prisma.team.create({
     data: {
       name: "Platform",
       identifier: "PLT",
@@ -164,7 +164,7 @@ async function main() {
     },
   });
 
-  const core = await prisma.team.create({
+  await prisma.team.create({
     data: {
       name: "Core",
       identifier: "COR",

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useStoredValue } from "@/lib/use-stored-value";
 
 export const ACCENTS = [
   { key: "indigo", label: "Indigo", swatch: "#4f46e5" },
@@ -23,18 +24,13 @@ function isAccentKey(value: string | null): value is AccentKey {
 const AccentContext = React.createContext<{ accent: AccentKey; setAccent: (next: AccentKey) => void } | null>(null);
 
 export function AccentProvider({ children }: { children: React.ReactNode }) {
-  const [accent, setAccentState] = React.useState<AccentKey>(DEFAULT_ACCENT);
-
-  React.useEffect(() => {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (isAccentKey(stored)) setAccentState(stored);
-  }, []);
+  const [stored, setStored] = useStoredValue(STORAGE_KEY);
+  const accent = isAccentKey(stored) ? stored : DEFAULT_ACCENT;
 
   const setAccent = React.useCallback((next: AccentKey) => {
-    setAccentState(next);
     document.documentElement.setAttribute("data-accent", next);
-    window.localStorage.setItem(STORAGE_KEY, next);
-  }, []);
+    setStored(next);
+  }, [setStored]);
 
   return <AccentContext.Provider value={{ accent, setAccent }}>{children}</AccentContext.Provider>;
 }

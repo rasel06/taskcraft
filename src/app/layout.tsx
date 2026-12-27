@@ -1,19 +1,24 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AccentProvider, ACCENT_INIT_SCRIPT } from "@/components/accent-provider";
 import { AppToaster } from "@/components/app-toaster";
 import "./globals.css";
 
-const geistSans = Geist({
+// The font files are kept in the repo because Google Fonts is not reachable
+// from every machine that runs or builds the app.
+const geistSans = localFont({
+  src: "./fonts/Geist-Variable.woff2",
   variable: "--font-geist-sans",
-  subsets: ["latin"],
+  weight: "100 900",
 });
 
-const geistMono = Geist_Mono({
+const geistMono = localFont({
+  src: "./fonts/GeistMono-Variable.woff2",
   variable: "--font-geist-mono",
-  subsets: ["latin"],
+  weight: "100 900",
+  adjustFontFallback: false,
 });
 
 export const metadata: Metadata = {
