@@ -103,6 +103,7 @@ tools npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel p
 - `CREATE TABLE "Notification"` and `"NotificationMute"`, with one index and six foreign keys
 - `CREATE TABLE` for `"IssueLabel"`, `"IssueTemplate"` and `"ResponseLimit"`, and two unique indexes
 - `CREATE TABLE "TrashedIssue"`, with two indexes and one foreign key
+- `CREATE TABLE "SavedFilter"`, with one unique index and one foreign key
 
 **Stop if there is any `DROP` or any other table**: production then differs from what this release was tested with.
 

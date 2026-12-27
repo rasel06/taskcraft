@@ -14,6 +14,7 @@ import {
 import type { TeamWithProjects, UserLite, ProjectOverview, CycleOverview, CycleStatus } from "@/lib/types";
 import type { IssueView } from "@/lib/issue-view";
 import type { IssueOptions } from "@/lib/labels";
+import { setupFromRow, type SavedFilterDef } from "@/lib/saved-filters";
 
 type AuthUser = { id: string; role?: { permissions: string } | null } | null;
 
@@ -95,6 +96,12 @@ export async function getIssueOptions(): Promise<IssueOptions> {
   ]);
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
   return { labels: labels.sort(byName), templates: templates.sort(byName) };
+}
+
+// A person's own saved board filters.
+export async function getSavedFilters(userId: string): Promise<SavedFilterDef[]> {
+  const rows = await prisma.savedFilter.findMany({ where: { userId } });
+  return rows.map((row) => ({ id: row.id, name: row.name, setup: setupFromRow(row) })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // How many issues carry each label name.
