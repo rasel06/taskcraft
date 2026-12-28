@@ -13,7 +13,8 @@
     "db:sqlite": "node prisma/make-sqlite-schema.js && prisma db push --schema prisma/sqlite.schema.prisma",
     "db:backfill": "node --env-file=.env scripts/backfill-permissions.js",
     "db:studio": "prisma studio",
-    "telegram:bot": "node --env-file=.env scripts/telegram-bot.js"
+    "telegram:bot": "node --env-file=.env scripts/telegram-bot.js",
+    "podman-build": "podman build --build-arg NEXT_PUBLIC_BASE_URL=http://172.18.18.66:4141 -t 172.18.18.66:4040/rasel/taskcraft:v1.0.2 ."
   },
   "prisma": {
     "seed": "node prisma/seed.js"
