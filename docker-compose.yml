@@ -3,7 +3,7 @@ services:
   # Next.js application
   # ==========================================================
   taskcraft:
-    image: 172.18.18.66:4040/mithun/taskcraft:v1
+    image: 172.18.18.66:4040/rasel/taskcraft:v1
     container_name: taskcraft
     restart: unless-stopped
 
@@ -30,7 +30,7 @@ services:
   # Telegram bot
   # ==========================================================
   taskcraft_telegram_bot:
-    image: 172.18.18.66:4040/mithun/taskcraft:v1
+    image: 172.18.18.66:4040/rasel/taskcraft:v1
     container_name: taskcraft_telegram_bot
     restart: unless-stopped
 
