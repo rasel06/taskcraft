@@ -892,7 +892,7 @@ export const updateIssues = reportErrors(async function (issueIds: string[], cha
   if (!user) throw new UserError("Not signed in");
 
   const ids = cleanIds(issueIds);
-  const { status, priority, dueDate, addAssigneeId, removeAssigneeId, addLabel, removeLabel } = change;
+  const { status, priority, dueDate, milestoneId, addAssigneeId, removeAssigneeId, addLabel, removeLabel } = change;
   if (priority !== undefined && !(PRIORITIES as readonly string[]).includes(priority)) throw new UserError("Pick a valid priority");
   if (status === "") throw new UserError("Pick a status");
   parseDueDate(dueDate);
@@ -911,6 +911,7 @@ export const updateIssues = reportErrors(async function (issueIds: string[], cha
       if (status !== undefined && status !== before.status) input.status = status;
       if (priority !== undefined && priority !== before.priority) input.priority = priority;
       if (dueDate !== undefined && dueDate !== toDay(before.dueDate)) input.dueDate = dueDate;
+      if (milestoneId !== undefined && milestoneId !== before.milestoneId) input.milestoneId = milestoneId;
 
       const assigned = before.assignees.map((a) => a.userId);
       const nextAssigned = assigned.filter((userId) => userId !== removeAssigneeId);
@@ -953,10 +954,12 @@ async function sendBulkChat(user: NonNullable<CurrentUser>, news: ChatNews[], ch
     select: { id: true, name: true },
   });
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? "Unknown";
+  const milestone = change.milestoneId ? await prisma.milestone.findUnique({ where: { id: change.milestoneId }, select: { name: true } }) : null;
   const changes: { label: string; value: string }[] = [
     change.status !== undefined && { label: "Status", value: change.status },
     change.priority !== undefined && { label: "Priority", value: change.priority },
     change.dueDate !== undefined && { label: "Due date", value: change.dueDate ? formatDay(change.dueDate) : "Removed" },
+    change.milestoneId !== undefined && { label: "Milestone", value: milestone?.name ?? "Removed" },
     !!change.addAssigneeId && { label: "Assigned", value: nameOf(change.addAssigneeId) },
     !!change.removeAssigneeId && { label: "Unassigned", value: nameOf(change.removeAssigneeId) },
     !!change.addLabel && { label: "Label added", value: change.addLabel },

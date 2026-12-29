@@ -3,9 +3,12 @@ import { parseLabels } from "@/lib/labels";
 
 // How a board is set up, and what a saved filter keeps of it. Shared by the
 // board and the Server Actions.
-export const GROUPS = { status: "Status", priority: "Priority", assignee: "Assignee" } as const;
+export const GROUPS = { status: "Status", priority: "Priority", assignee: "Assignee", milestone: "Milestone" } as const;
 export const ORDERS = { created: "Created", due: "Due date", priority: "Priority", title: "Title" } as const;
 export const DUE_FILTERS = { overdue: "Overdue", soon: "Due soon", none: "No due date" } as const;
+
+// How issues without a milestone are listed and filtered.
+export const NO_MILESTONE = "No milestone";
 
 export type GroupBy = keyof typeof GROUPS;
 export type OrderBy = keyof typeof ORDERS;
@@ -24,6 +27,8 @@ export interface BoardSetup {
   // Only issues that wait for an open one.
   blocked: boolean;
   labels: string[];
+  // By name, so that it works on boards with several projects.
+  milestones: string[];
 }
 
 export interface SavedFilterDef {
@@ -36,6 +41,7 @@ export const MAX_SAVED_FILTERS = 30;
 export const MAX_FILTER_NAME = 40;
 export const MAX_FILTER_SEARCH = 200;
 export const MAX_FILTER_LABELS = 50;
+export const MAX_FILTER_MILESTONES = 50;
 
 const keyOf = <T extends object>(options: T, value: unknown, fallback: keyof T) =>
   typeof value === "string" && Object.hasOwn(options, value) ? (value as keyof T) : fallback;
@@ -57,6 +63,7 @@ export function readSetup(value: unknown): BoardSetup {
     quiet: raw.quiet === true,
     blocked: raw.blocked === true,
     labels: Array.from(new Set(list(raw.labels))).sort(),
+    milestones: Array.from(new Set(list(raw.milestones))).sort(),
   };
 }
 

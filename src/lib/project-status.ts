@@ -88,6 +88,28 @@ export function issueShares(workflow: Pick<IssueStatusDef, "name" | "category" |
   );
 }
 
+export interface Progress {
+  total: number;
+  done: number;
+  // In a status that counts as in progress.
+  started: number;
+  // What the started ones add, in whole issues: two that are halfway count as 1.
+  partial: number;
+}
+
+// The progress of issues of one project, given the status of each.
+export function progressOf(statuses: string[], workflow: IssueStatusDef[]): Progress {
+  const shares = issueShares(workflow);
+  const categoryOf = (status: string) => workflow.find((s) => s.name === status)?.category ?? "";
+  const started = statuses.filter((s) => categoryOf(s) === "started");
+  return {
+    total: statuses.length,
+    done: statuses.filter((s) => isClosedCategory(categoryOf(s))).length,
+    started: started.length,
+    partial: started.reduce((sum, s) => sum + (shares.get(s) ?? 0), 0),
+  };
+}
+
 // Shows 0% only when nothing has started and 100% only when everything is closed.
 export function percentOf(part: number, total: number): number {
   if (total === 0 || part <= 0) return 0;

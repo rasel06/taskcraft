@@ -46,6 +46,7 @@ type RawIssue = {
   dueDate: Date | null;
   parentId: string | null;
   assignees: { user: { id: string; name: string; avatarUrl: string | null } }[];
+  milestoneId: string | null;
   milestone: { name: string } | null;
   project: { name: string; team: { identifier: string; id: string } };
   _count: { comments: number };
@@ -161,6 +162,7 @@ function toIssueView(issue: RawIssue, canEdit: boolean, currentUserId?: string):
     projectId: issue.projectId,
     projectName: issue.project.name,
     teamIdentifier: issue.project.team.identifier,
+    milestoneId: issue.milestoneId,
     milestoneName: issue.milestone?.name ?? null,
     cycleId: issue.cycleId,
     dueDate: toDay(issue.dueDate),
@@ -305,7 +307,10 @@ export async function getProjectsOverview(
 export async function getProjectSetups(user: AuthUser, projectIds: string[]): Promise<Record<string, ProjectSetup>> {
   const projects = await prisma.project.findMany({
     where: { id: { in: projectIds }, AND: projectWhere(user, "project.update") },
-    select: { id: true, milestones: { orderBy: { createdAt: "asc" }, select: { id: true, name: true, description: true } } },
+    select: {
+      id: true,
+      milestones: { orderBy: { createdAt: "asc" }, select: { id: true, name: true, description: true, _count: { select: { issues: true } } } },
+    },
   });
   const ids = projects.map((p) => p.id);
   await ensureIssueStatuses(ids);
@@ -334,7 +339,7 @@ export async function getProjectSetups(user: AuthUser, projectIds: string[]): Pr
             isDefault: s.isDefault,
             issues: usage.find((u) => u.projectId === p.id && u.status === s.name)?._count._all ?? 0,
           })),
-        milestones: p.milestones,
+        milestones: p.milestones.map(({ _count, ...m }) => ({ ...m, issues: _count.issues })),
         can: {
           changeWorkflow: access.update,
           removeStatus: access.delete,
@@ -365,7 +370,14 @@ export async function getVisibleTeams(user: AuthUser): Promise<TeamWithProjects[
         projects: {
           where: projectWhere(user, "project.read"),
           orderBy: { createdAt: "desc" },
-          select: { id: true, name: true, teamId: true, status: true, isDraft: true },
+          select: {
+            id: true,
+            name: true,
+            teamId: true,
+            status: true,
+            isDraft: true,
+            milestones: { orderBy: { createdAt: "asc" }, select: { id: true, name: true } },
+          },
         },
         members: { select: { userId: true } },
         lead: { select: { id: true, name: true, avatarUrl: true } },

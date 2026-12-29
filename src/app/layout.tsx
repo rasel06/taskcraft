@@ -4,6 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AccentProvider, ACCENT_INIT_SCRIPT } from "@/components/accent-provider";
 import { AppToaster } from "@/components/app-toaster";
+import { InlineScript } from "@/components/inline-script";
 import "./globals.css";
 
 // The font files are kept in the repo because Google Fonts is not reachable
@@ -34,7 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-background text-foreground">
-        <script dangerouslySetInnerHTML={{ __html: ACCENT_INIT_SCRIPT }} />
+        <InlineScript html={ACCENT_INIT_SCRIPT} />
         <ThemeProvider>
           <AccentProvider>
             <TooltipProvider delayDuration={300}>{children}</TooltipProvider>

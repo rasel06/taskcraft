@@ -28,10 +28,16 @@ export interface CycleOverview {
   completedCount: number;
 }
 
+export interface MilestoneLite {
+  id: string;
+  name: string;
+}
+
 export interface ProjectLite {
   id: string;
   name: string;
   teamId: string;
+  milestones: MilestoneLite[];
   status: string;
   isDraft: boolean;
 }
@@ -60,7 +66,7 @@ export interface ProjectOverview {
 export interface ProjectSetup {
   // `issues` is how many are in the status.
   workflow: { id: string; presetId: string | null; name: string; isDefault: boolean; issues: number }[];
-  milestones: { id: string; name: string; description: string | null }[];
+  milestones: { id: string; name: string; description: string | null; issues: number }[];
   can: { changeWorkflow: boolean; removeStatus: boolean; createMilestone: boolean; editMilestone: boolean; removeMilestone: boolean };
 }
 

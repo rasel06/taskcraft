@@ -6,6 +6,7 @@ import { ProjectIssueStatusesProvider } from "@/components/shared/issue-statuses
 import { commentWhere, isAllowed, projectWhere, statusAccess } from "@/lib/policy";
 import { AccessDenied } from "@/components/shared/access-denied";
 import { Board } from "@/components/board/board";
+import { MilestoneFilterProvider } from "@/components/board/milestone-filter";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { ProjectHeaderControls } from "@/components/project/project-header-controls";
 import { PublishProjectButton } from "@/components/project/publish-project-button";
@@ -14,6 +15,7 @@ import { CreateIssueDialog } from "@/components/issue/create-issue-dialog";
 import { IssueDetailModal } from "@/components/issue/issue-detail-modal";
 import { parseIssueAttachments } from "@/lib/attachments";
 import { toDay } from "@/lib/due-dates";
+import { progressOf } from "@/lib/project-status";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/utils";
 import { Plus, Calendar, Settings } from "lucide-react";
@@ -99,6 +101,7 @@ export default async function ProjectPage({
 
   return (
     <ProjectIssueStatusesProvider projectId={projectId} statuses={issueStatuses} access={workflowAccess} presets={presets}>
+    <MilestoneFilterProvider>
     <div className="flex flex-1 overflow-hidden">
       <div className="flex flex-1 flex-col overflow-hidden">
         <header className="flex flex-col gap-2 border-b border-border px-5 py-3">
@@ -117,7 +120,7 @@ export default async function ProjectPage({
               </Link>
               {canCreateIssue && (
                 <CreateIssueDialog
-                  projects={[{ id: project.id, name: project.name, teamId: project.teamId, status: project.status, isDraft: project.isDraft, teamIdentifier: project.team.identifier }]}
+                  projects={[{ id: project.id, name: project.name, teamId: project.teamId, milestones: project.milestones, status: project.status, isDraft: project.isDraft, teamIdentifier: project.team.identifier }]}
                   users={users}
                   defaultProjectId={project.id}
                   trigger={
@@ -142,7 +145,7 @@ export default async function ProjectPage({
             )}
           </div>
         </header>
-        <Board issues={issues} name={`${project.name} issues`} projectId={project.id} />
+        <Board issues={issues} name={`${project.name} issues`} projectId={project.id} milestones={project.milestones} />
       </div>
 
       <aside className="hidden w-72 shrink-0 flex-col gap-4 overflow-y-auto border-l border-border p-4 lg:flex">
@@ -156,7 +159,10 @@ export default async function ProjectPage({
           <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Milestones</h3>
           <MilestonesPanel
             projectId={project.id}
-            milestones={project.milestones}
+            milestones={project.milestones.map((m) => ({
+              ...m,
+              progress: progressOf(issues.filter((i) => i.milestoneId === m.id).map((i) => i.status), issueStatuses),
+            }))}
             canCreate={canAddMilestone}
             canUpdate={canEditMilestone > 0}
             canDelete={canDeleteMilestone > 0}
@@ -179,6 +185,7 @@ export default async function ProjectPage({
             attachments: parseIssueAttachments(fullSelectedIssue.attachments),
             createdAt: fullSelectedIssue.createdAt.toISOString(),
             dueDate: toDay(fullSelectedIssue.dueDate),
+            milestoneId: fullSelectedIssue.milestoneId,
             assigneeIds: fullSelectedIssue.assignees.map((a) => a.userId),
             team: { id: project.team.id, name: project.team.name, icon: project.team.icon, color: project.team.color },
             activity: fullSelectedIssue.activity.map((a) => ({
@@ -203,6 +210,7 @@ export default async function ProjectPage({
               attachments: c.attachments.map((a) => ({ id: a.id, fileName: a.fileName, fileType: a.fileType, fileSize: a.fileSize, url: a.url })),
             })),
           }}
+          milestones={project.milestones}
           users={users}
           currentUser={user ? { id: user.id, name: user.name, avatarUrl: user.avatarUrl } : undefined}
           canDelete={canDeleteIssue}
@@ -214,6 +222,7 @@ export default async function ProjectPage({
         />
       )}
     </div>
+    </MilestoneFilterProvider>
     </ProjectIssueStatusesProvider>
   );
 }

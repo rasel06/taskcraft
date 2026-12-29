@@ -26,6 +26,7 @@ import { createIssue } from "@/actions/issues";
 import { callAction } from "@/lib/action-result";
 import { AttachmentGrid, AttachmentPickerButton, uploadStagedFiles, useStagedFiles } from "@/components/issue/issue-attachments";
 import { DueDatePicker } from "@/components/issue/due-date";
+import { MilestoneSelect } from "@/components/issue/milestone-select";
 import { LabelChips, LabelPicker, useIssueOptions } from "@/components/issue/labels";
 import { parseLabels } from "@/lib/labels";
 import { PRIORITIES } from "@/lib/constants";
@@ -56,12 +57,16 @@ export function CreateIssueDialog({
   const [projectId, setProjectId] = React.useState<string>(defaultProjectId ?? "");
   const { statuses } = useProjectIssueStatuses(projectId);
   // Only the project's team can open its issues, so only they can be assigned.
-  const teamId = projects.find((p) => p.id === projectId)?.teamId;
+  const project = projects.find((p) => p.id === projectId);
+  const teamId = project?.teamId;
   const assignable = teamId ? users.filter((u) => u.teamIds?.includes(teamId)) : [];
   // Fall back to the project's default whenever the chosen status isn't in its
   // workflow (nothing picked yet, or the project was switched).
   const effectiveStatus = statuses.some((s) => s.name === status) ? status : defaultIssueStatusName(statuses);
   const [dueDate, setDueDate] = React.useState<string | null>(null);
+  const [pickedMilestoneId, setMilestoneId] = React.useState<string | null>(null);
+  // Another project has other milestones.
+  const milestoneId = project?.milestones.some((m) => m.id === pickedMilestoneId) ? pickedMilestoneId : null;
   const { templates } = useIssueOptions();
   const [templateId, setTemplateId] = React.useState("");
   const [labels, setLabels] = React.useState<string[]>([]);
@@ -83,6 +88,7 @@ export function CreateIssueDialog({
     setPriority(PRIORITIES[0]);
     setAssigneeIds([]);
     setDueDate(null);
+    setMilestoneId(null);
     setLabels([]);
     setProjectId(defaultProjectId ?? "");
   }
@@ -132,6 +138,7 @@ export function CreateIssueDialog({
         labels,
         attachments,
         dueDate,
+        milestoneId,
       }));
       toast.success(`Issue ${issue.id} created`);
       if (createMore) {
@@ -276,6 +283,15 @@ export function CreateIssueDialog({
                 </Select>
 
                 <DueDatePicker value={dueDate} onChange={setDueDate} className="border-border bg-muted/30" />
+
+                {!!project && project.milestones.length > 0 && (
+                  <MilestoneSelect
+                    milestones={project.milestones}
+                    value={milestoneId}
+                    onChange={setMilestoneId}
+                    className="h-8 w-auto max-w-56 gap-1.5 rounded-md border border-border bg-muted/30 text-xs"
+                  />
+                )}
               </div>
               {assigneeIds.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
