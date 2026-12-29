@@ -1,5 +1,5 @@
 import { PRIORITIES, type Priority } from "@/lib/constants";
-import { getAssignedIssues, getIssueCategoryLookup, getProjectStatuses } from "@/lib/data";
+import { getAssignedIssues, getClosedIssueStatusLookup, getIssueStatusLookup, getProjectStatuses } from "@/lib/data";
 import { addDays, dueState, formatDay, fromDay, isDay, toDay, today } from "@/lib/due-dates";
 import type { IssueView } from "@/lib/issue-view";
 import { projectWhere, type PolicyUser } from "@/lib/policy";
@@ -25,6 +25,9 @@ export interface DashboardProject {
   done: number;
   // Open, in a status that counts as in progress.
   started: number;
+  // What the started issues add to the progress, in whole issues: two that are
+  // halfway count as 1. See issueShares().
+  partial: number;
   overdue: number;
   blocked: number;
 }
@@ -48,7 +51,7 @@ export interface Dashboard {
   projects: DashboardProject[];
   projectTotal: number;
   // Issues of all running projects together, not only the listed ones.
-  progress: { total: number; done: number; started: number };
+  progress: { total: number; done: number; started: number; partial: number };
   // Oldest first; the last one is the current week.
   weeks: DashboardWeek[];
 }
@@ -57,7 +60,7 @@ const DUE_RANK = { overdue: 0, soon: 1, later: 2, none: 2 };
 
 export async function getDashboard(user: NonNullable<PolicyUser>): Promise<Dashboard> {
   const [assigned, projects, weeks] = await Promise.all([getAssignedIssues(user), getRunningProjects(user), getWeeks(user)]);
-  const sum = (key: "total" | "done" | "started") => projects.reduce((n, p) => n + p[key], 0);
+  const sum = (key: "total" | "done" | "started" | "partial") => projects.reduce((n, p) => n + p[key], 0);
   const open = assigned.filter((i) => !i.closed);
   const attention = open
     .filter(needsAttention)
@@ -81,7 +84,7 @@ export async function getDashboard(user: NonNullable<PolicyUser>): Promise<Dashb
     priorities: [...PRIORITIES].reverse().map((priority) => ({ priority, count: open.filter((i) => i.priority === priority).length })),
     projects: projects.slice(0, MAX_PROJECTS),
     projectTotal: projects.length,
-    progress: { total: sum("total"), done: sum("done"), started: sum("started") },
+    progress: { total: sum("total"), done: sum("done"), started: sum("started"), partial: sum("partial") },
     weeks,
   };
 }
@@ -110,11 +113,11 @@ async function getRunning(user: PolicyUser, projectId?: string) {
       },
     },
   });
-  const categoryOf = await getIssueCategoryLookup(
+  const statusOf = await getIssueStatusLookup(
     rows.flatMap((p) => [p.id, ...p.issues.flatMap((i) => i.blockedBy.map((b) => b.blocker.projectId))]),
   );
   const partOf = (projectId: string, status: string): Part => {
-    const category = categoryOf(projectId, status) ?? "";
+    const category = statusOf(projectId, status)?.category ?? "";
     return isClosedCategory(category) ? "done" : category === "started" ? "started" : "waiting";
   };
   return rows.map((p) => ({
@@ -124,6 +127,7 @@ async function getRunning(user: PolicyUser, projectId?: string) {
       return {
         id: i.id,
         part,
+        share: statusOf(p.id, i.status)?.share ?? 0,
         overdue: dueState({ dueDate: toDay(i.dueDate), closed: part === "done" }) === "overdue",
         blocked: part !== "done" && i.blockedBy.some(({ blocker }) => partOf(blocker.projectId, blocker.status) !== "done"),
       };
@@ -147,6 +151,7 @@ async function getRunningProjects(user: PolicyUser): Promise<DashboardProject[]>
         total: p.issues.length,
         done: p.issues.filter((i) => i.part === "done").length,
         started: p.issues.filter((i) => i.part === "started").length,
+        partial: p.issues.reduce((sum, i) => sum + (i.part === "started" ? i.share : 0), 0),
         overdue: p.issues.filter((i) => i.overdue).length,
         blocked: p.issues.filter((i) => i.blocked).length,
       };
@@ -174,11 +179,11 @@ async function getIssueDays(user: PolicyUser, from: string): Promise<{ id: strin
       activity: { where: { field: "status" }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
     },
   });
-  const categoryOf = await getIssueCategoryLookup(issues.map((i) => i.projectId));
+  const isClosed = await getClosedIssueStatusLookup(issues.map((i) => i.projectId));
   return issues.map((i) => ({
     id: i.id,
     created: today(i.createdAt),
-    closed: isClosedCategory(categoryOf(i.projectId, i.status) ?? "") ? today(i.activity[0]?.createdAt ?? i.createdAt) : null,
+    closed: isClosed(i.projectId, i.status) ? today(i.activity[0]?.createdAt ?? i.createdAt) : null,
   }));
 }
 

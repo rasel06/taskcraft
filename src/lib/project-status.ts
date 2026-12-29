@@ -74,6 +74,26 @@ export function isClosedCategory(category: string): boolean {
   return category === "completed" || category === "canceled";
 }
 
+// How far along an issue in each status is, from 0 to 1. Statuses that aren't
+// started count for nothing and closed ones in full. The ones in progress split
+// the way between them in the order of the workflow: a single one is halfway,
+// three are at 1/4, 2/4 and 3/4.
+export function issueShares(workflow: Pick<IssueStatusDef, "name" | "category" | "position">[]): Map<string, number> {
+  const started = workflow.filter((s) => s.category === "started").sort((a, b) => a.position - b.position);
+  return new Map(
+    workflow.map((s) => [
+      s.name,
+      isClosedCategory(s.category) ? 1 : s.category === "started" ? (started.indexOf(s) + 1) / (started.length + 1) : 0,
+    ]),
+  );
+}
+
+// Shows 0% only when nothing has started and 100% only when everything is closed.
+export function percentOf(part: number, total: number): number {
+  if (total === 0 || part <= 0) return 0;
+  return part >= total ? 100 : Math.min(99, Math.max(1, Math.round((part / total) * 100)));
+}
+
 const CATEGORY_KEYS = new Set<string>(PROJECT_STATUS_CATEGORIES.map((c) => c.key));
 
 export function isProjectStatusCategory(value: string): value is ProjectStatusCategory {

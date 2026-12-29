@@ -34,6 +34,7 @@ import {
 import { callAction } from "@/lib/action-result";
 import {
   PROJECT_STATUS_CATEGORIES,
+  issueShares,
   type IssueStatusDef,
   type IssueStatusPresetDef,
 } from "@/lib/project-status";
@@ -277,6 +278,8 @@ export function ProjectWorkflowEditor({
   const { busy, reorder, makeDefault } = useStatusMutations("issue", projectId);
   const { ordered, setOrder } = useOptimisticStatusOrder(statuses);
   const [adding, setAdding] = React.useState(false);
+  // By the order on screen, so it follows a drag at once.
+  const shares = issueShares(ordered.map((s, position) => ({ ...s, position })));
   const available = presets.filter((p) => !statuses.some((s) => s.name.toLowerCase() === p.name.toLowerCase()));
 
   const { rowProps, rowState } = useRowDrag(
@@ -334,6 +337,9 @@ export function ProjectWorkflowEditor({
                   {CATEGORY_LABEL[s.category]} · {count} issue{count === 1 ? "" : "s"}
                 </span>
               </div>
+              <span className="text-xs tabular-nums text-muted-foreground" title="How far along an issue in this status counts in the project's progress">
+                {Math.round((shares.get(s.name) ?? 0) * 100)}% done
+              </span>
               <div className="flex items-center gap-1">
                 {access.update && (
                   <IconButton
@@ -365,6 +371,10 @@ export function ProjectWorkflowEditor({
         })}
       </ol>
 
+      <p className="text-xs text-faint-foreground">
+        The percentages decide the project&apos;s progress. Closed statuses count in full, and the ones in progress split the way in
+        between by their order here.
+      </p>
       {access.update ? (
         <div className="flex flex-wrap items-center gap-3">
           <Select value="" onValueChange={add} disabled={adding || available.length === 0}>

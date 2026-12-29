@@ -102,7 +102,7 @@ export function CreateProjectDrawer({
   defaultTeamId?: string;
   // When set, the dialog edits this project (core fields) instead of creating.
   project?: ProjectOverview;
-  currentUserId?: string;
+  currentUserId: string;
   trigger: React.ReactNode;
 }) {
   const router = useRouter();
@@ -130,8 +130,9 @@ export function CreateProjectDrawer({
   const nameRef = React.useRef<HTMLInputElement>(null);
 
   // The lead and members come from the project's team. When editing, people
-  // already on the project stay listed.
-  const eligibleIds = new Set([...(teams.find((t) => t.id === teamId)?.memberIds ?? []), ...(project?.memberIds ?? [])]);
+  // already on the project stay listed. The creator can lead, but isn't a member.
+  const creatorId = project ? project.creatorId : currentUserId;
+  const eligibleIds = new Set([...(teams.find((t) => t.id === teamId)?.memberIds ?? []), ...(project ? [project.lead.id, ...project.memberIds] : [])]);
   const eligibleUsers = users.filter((u) => eligibleIds.has(u.id));
 
   function changeTeam(id: string) {
@@ -190,8 +191,8 @@ export function CreateProjectDrawer({
         startDate: startDate?.toISOString() ?? null,
         targetDate: targetDate?.toISOString() ?? null,
       }));
-      // Reconcile members against the new selection; the lead is always a member.
-      const desired = new Set([...memberIds, leadId]);
+      // Reconcile members against the new selection; the lead is one too.
+      const desired = new Set([...memberIds, leadId].filter((id) => id !== creatorId));
       const previous = new Set(project.memberIds);
       const toAdd = [...desired].filter((id) => !previous.has(id));
       const toRemove = [...previous].filter((id) => !desired.has(id) && id !== currentUserId);
@@ -379,7 +380,7 @@ export function CreateProjectDrawer({
                 </SelectTrigger>
                 <SelectContent>
                   {eligibleUsers
-                    .filter((u) => u.id !== leadId)
+                    .filter((u) => u.id !== leadId && u.id !== creatorId)
                     .map((u) => (
                       <SelectItem key={u.id} value={u.id}>
                         <span className="flex items-center gap-2">

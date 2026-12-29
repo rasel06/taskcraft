@@ -47,7 +47,8 @@ export interface ProjectOverview {
   startDate: string | null;
   targetDate: string | null;
   issueCount: number;
-  memberCount: number;
+  creatorId: string | null;
+  // Without the creator.
   memberIds: string[];
   canManage: boolean;
   canDelete: boolean;

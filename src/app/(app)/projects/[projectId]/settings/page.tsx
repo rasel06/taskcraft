@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
+import { withoutCreator } from "@/lib/project-members";
 import { isAllowed, statusAccess } from "@/lib/policy";
 import { getAllUsers, getIssueStatuses, getIssueStatusPresets, getIssueStatusUsage } from "@/lib/data";
 import { ProjectWorkflowEditor } from "@/components/settings/issue-workflow";
@@ -9,21 +10,25 @@ import { ProjectSettingsForm } from "@/components/project/project-settings-form"
 import { ProjectMembersManager } from "@/components/project/project-members-manager";
 import { DeleteProjectDialog } from "@/components/project/delete-project-dialog";
 
+const person = { select: { id: true, name: true, email: true, avatarUrl: true, role: { select: { id: true, name: true } } } } as const;
+
 export default async function ProjectSettingsPage({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = await params;
   const project = await prisma.project.findUnique({
     where: { id: projectId },
     include: {
-      members: {
-        include: {
-          user: { select: { id: true, name: true, email: true, avatarUrl: true, role: { select: { id: true, name: true } } } },
-        },
-      },
+      creator: person,
+      lead: person,
+      members: { include: { user: person } },
       team: { select: { members: { select: { userId: true } } } },
       _count: { select: { issues: true } },
     },
   });
   if (!project) notFound();
+  const members = withoutCreator(project).map((m) => ({ userId: m.userId, user: m.user }));
+  const inTeam = (userId: string) => project.team.members.some((m) => m.userId === userId);
+  // Whoever leads it now, its members, and its creator if they're in the team.
+  const leads = [project.lead, ...members.map((m) => m.user), ...(project.creator && inTeam(project.creator.id) ? [project.creator] : [])];
 
   const user = await getCurrentUser();
   const [allowed, canManage, canDelete] = await Promise.all([
@@ -49,7 +54,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
             <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">General</h2>
             <ProjectSettingsForm
               project={{ id: project.id, name: project.name, description: project.description, leadId: project.leadId }}
-              members={project.members.map((m) => m.user)}
+              leads={leads.filter((u, i) => leads.findIndex((other) => other.id === u.id) === i)}
               canManage={canManage}
             />
           </section>
@@ -57,8 +62,9 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
             <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Members</h2>
             <ProjectMembersManager
               projectId={project.id}
-              members={project.members.map((m) => ({ userId: m.userId, user: m.user }))}
-              teamUsers={(await getAllUsers()).filter((u) => project.team.members.some((m) => m.userId === u.id))}
+              members={members}
+              creator={project.creator}
+              teamUsers={(await getAllUsers()).filter((u) => inTeam(u.id))}
               leadId={project.leadId}
               canManage={canManage}
               currentUserId={user?.id ?? ""}

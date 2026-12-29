@@ -430,7 +430,7 @@ export function StatusFormDialog({
               </Select>
               {kind === "issue" && (
                 <p className="text-[11px] text-faint-foreground">
-                  Completed and canceled statuses count as closed in cycle and report progress.
+                  Completed and canceled statuses count as closed. In progress ones count partly in project progress, by their order in the project.
                 </p>
               )}
             </div>
