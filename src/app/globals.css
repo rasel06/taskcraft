@@ -14,6 +14,11 @@
   --ring: #a1a1aa;
   color-scheme: light;
 
+  /* Dashboard charts: checked for color blindness, so not tied to the accent */
+  --chart-new: #6a4ce2;
+  --chart-started: #257de0;
+  --chart-closed: #00b894;
+
   /* Accent (brand) color — overridden per data-accent below */
   --primary: #4f46e5;
   --primary-hover: #6366f1;
@@ -34,6 +39,10 @@
   --input: #27272a;
   --ring: #52525b;
   color-scheme: dark;
+
+  --chart-new: #9887ef;
+  --chart-started: #338ced;
+  --chart-closed: #00a888;
 
   --primary: #4f46e5;
   --primary-hover: #6366f1;
@@ -129,6 +138,9 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-chart-new: var(--chart-new);
+  --color-chart-started: var(--chart-started);
+  --color-chart-closed: var(--chart-closed);
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);

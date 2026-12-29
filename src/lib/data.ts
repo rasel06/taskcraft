@@ -9,6 +9,7 @@ import {
   isProjectStatusCategory,
   type IssueStatusDef,
   type IssueStatusPresetDef,
+  type ProjectStatusCategory,
   type ProjectStatusDef,
 } from "@/lib/project-status";
 import type { TeamWithProjects, UserLite, ProjectOverview, CycleOverview, CycleStatus } from "@/lib/types";
@@ -615,16 +616,21 @@ export async function getIssueStatusUsage(projectId: string): Promise<Record<str
   return Object.fromEntries(groups.map((g) => [g.status, g._count._all]));
 }
 
+// The category of an issue's status in its own project's workflow. Undefined
+// when the workflow doesn't have that status.
+export async function getIssueCategoryLookup(projectIds: string[]): Promise<(projectId: string, status: string) => ProjectStatusCategory | undefined> {
+  const byProject = await getIssueStatusesByProject(Array.from(new Set(projectIds)));
+  const categories = new Map(
+    Object.entries(byProject).flatMap(([projectId, list]) => list.map((s) => [`${projectId}\u0000${s.name}`, s.category] as const)),
+  );
+  return (projectId, status) => categories.get(`${projectId}\u0000${status}`);
+}
+
 // Whether an issue's status counts as closed (completed or canceled category)
 // in its own project's workflow.
 export async function getClosedIssueStatusLookup(projectIds: string[]): Promise<(projectId: string, status: string) => boolean> {
-  const byProject = await getIssueStatusesByProject(Array.from(new Set(projectIds)));
-  const closed = new Set(
-    Object.entries(byProject).flatMap(([projectId, list]) =>
-      list.filter((s) => isClosedCategory(s.category)).map((s) => `${projectId}\u0000${s.name}`),
-    ),
-  );
-  return (projectId, status) => closed.has(`${projectId}\u0000${status}`);
+  const categoryOf = await getIssueCategoryLookup(projectIds);
+  return (projectId, status) => isClosedCategory(categoryOf(projectId, status) ?? "");
 }
 
 // Names for the ids stored in issue activity values: assignee user ids,

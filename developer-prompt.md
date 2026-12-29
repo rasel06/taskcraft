@@ -273,7 +273,9 @@ Nothing here is built yet. Each part starts only when it is asked for, and comes
 - Saving under a name that exists replaces that filter. Labels are in a column of their own so that renaming a label can reach them.
 
 ### Dashboard
-- `/dashboard` shows how many open issues the signed-in person has, which of those need attention (overdue, due soon, blocked, or over their time limit), and the progress of unfinished, published projects they can see. The numbers come from `src/lib/dashboard.ts`, worked out on each visit with the same rules as the badges on boards.
+- `/dashboard` shows how many open issues the signed-in person has, by priority too, and which of those need attention (overdue, due soon, blocked, or over their time limit). For the published projects they can see, it shows the progress of the unfinished ones and how many issues were created and closed in each of the last 8 weeks. The numbers come from `src/lib/dashboard.ts`, worked out on each visit with the same rules as the badges on boards.
+- Progress has three parts: closed (completed or cancelled), in progress (statuses in the "started" category) and not started. Weeks run from Sunday to Saturday in Dhaka time. An issue counts as closed in the week of its last status change, and only while it is still closed; deleted issues don't count.
+- The charts are plain HTML in `src/components/dashboard/`, without a chart library. Their colors (`--chart-*` in `globals.css`) were checked for color blindness in light and dark mode, so they don't follow the accent color.
 - Each number opens My Issues with the matching filter (`/my-issues?show=overdue`, `soon`, `blocked` or `quiet`). People still land in the Inbox after signing in.
 
 ### Subtasks and blockers
