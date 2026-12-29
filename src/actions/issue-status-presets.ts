@@ -133,7 +133,7 @@ export const addIssueStatusPresetToProject = reportErrors(async function (projec
   if (existing.some((s) => s.presetId === presetId || same(s.name, preset.name))) {
     throw new UserError(`"${preset.name}" is already in this project`);
   }
-  await prisma.issueStatus.create({
+  const status = await prisma.issueStatus.create({
     data: {
       projectId,
       presetId,
@@ -145,4 +145,5 @@ export const addIssueStatusPresetToProject = reportErrors(async function (projec
     },
   });
   revalidate();
+  return { id: status.id };
 });

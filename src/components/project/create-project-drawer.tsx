@@ -25,10 +25,13 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { PriorityIcon } from "@/components/shared/priority-icon";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { createProject, updateProject, addProjectMember, removeProjectMember } from "@/actions/projects";
+import { addMilestone, deleteMilestone, updateMilestone } from "@/actions/milestones";
+import { addIssueStatusPresetToProject } from "@/actions/issue-status-presets";
+import { deleteStatus, setDefaultStatus } from "@/actions/statuses";
 import { callAction } from "@/lib/action-result";
 import { PRIORITIES, DATE_GRANULARITIES, type DateGranularity } from "@/lib/constants";
 import { cn } from "@/lib/utils";
-import type { TeamWithProjects, UserLite, ProjectOverview } from "@/lib/types";
+import type { TeamWithProjects, UserLite, ProjectOverview, ProjectSetup } from "@/lib/types";
 import type { IssueStatusPresetDef } from "@/lib/project-status";
 import {
   IssueWorkflowPicker,
@@ -38,6 +41,8 @@ import {
 
 interface DraftMilestone {
   key: string;
+  // Set once it is saved.
+  id?: string;
   name: string;
   description: string;
 }
@@ -56,6 +61,25 @@ function formatByGranularity(date: Date, granularity: DateGranularity) {
       return format(date, "MMM d, yyyy");
   }
 }
+
+// The preset behind each of a project's statuses. One that isn't linked to a
+// preset is matched by name, or left out and never touched here.
+function withPresets(setup: ProjectSetup, presets: IssueStatusPresetDef[]) {
+  return setup.workflow.flatMap((s) => {
+    const preset = presets.find((p) => p.id === s.presetId) ?? presets.find((p) => p.name.toLowerCase() === s.name.toLowerCase());
+    return preset ? [{ ...s, presetId: preset.id }] : [];
+  });
+}
+
+function savedWorkflow(setup: ProjectSetup, presets: IssueStatusPresetDef[]): WorkflowSelection {
+  const statuses = withPresets(setup, presets);
+  return { presetIds: statuses.map((s) => s.presetId), defaultPresetId: statuses.find((s) => s.isDefault)?.presetId ?? null };
+}
+
+const savedMilestones = (setup: ProjectSetup): DraftMilestone[] =>
+  setup.milestones.map((m) => ({ key: m.id, id: m.id, name: m.name, description: m.description ?? "" }));
+
+const NEW_PROJECT_CAN: ProjectSetup["can"] = { changeWorkflow: true, removeStatus: true, createMilestone: true, editMilestone: true, removeMilestone: true };
 
 function DatePickerField({
   label,
@@ -92,6 +116,7 @@ export function CreateProjectDrawer({
   issueStatusPresets,
   defaultTeamId,
   project,
+  setup,
   currentUserId,
   trigger,
 }: {
@@ -100,13 +125,16 @@ export function CreateProjectDrawer({
   // Library the project's issue workflow is chosen from.
   issueStatusPresets: IssueStatusPresetDef[];
   defaultTeamId?: string;
-  // When set, the dialog edits this project (core fields) instead of creating.
+  // When both are set, the dialog edits this project instead of creating one.
+  // It has the same fields either way.
   project?: ProjectOverview;
+  setup?: ProjectSetup;
   currentUserId: string;
   trigger: React.ReactNode;
 }) {
   const router = useRouter();
   const isEdit = !!project;
+  const can = setup?.can ?? NEW_PROJECT_CAN;
   const [open, setOpen] = React.useState(false);
   const [pending, setPending] = React.useState<"draft" | "publish" | null>(null);
 
@@ -121,8 +149,10 @@ export function CreateProjectDrawer({
   const [granularity, setGranularity] = React.useState<DateGranularity>("Month");
   const [startDate, setStartDate] = React.useState<Date | undefined>(project?.startDate ? new Date(project.startDate) : undefined);
   const [targetDate, setTargetDate] = React.useState<Date | undefined>(project?.targetDate ? new Date(project.targetDate) : undefined);
-  const [milestones, setMilestones] = React.useState<DraftMilestone[]>([]);
-  const [workflow, setWorkflow] = React.useState<WorkflowSelection>(() => initialWorkflowSelection(issueStatusPresets));
+  const [milestones, setMilestones] = React.useState<DraftMilestone[]>(() => (setup ? savedMilestones(setup) : []));
+  const [workflow, setWorkflow] = React.useState<WorkflowSelection>(() =>
+    setup ? savedWorkflow(setup, issueStatusPresets) : initialWorkflowSelection(issueStatusPresets),
+  );
   const [msName, setMsName] = React.useState("");
   const [msDesc, setMsDesc] = React.useState("");
   const [editingKey, setEditingKey] = React.useState<string | null>(null);
@@ -160,6 +190,11 @@ export function CreateProjectDrawer({
       setPriority(project.priority);
       setStartDate(project.startDate ? new Date(project.startDate) : undefined);
       setTargetDate(project.targetDate ? new Date(project.targetDate) : undefined);
+      if (setup) {
+        setWorkflow(savedWorkflow(setup, issueStatusPresets));
+        setMilestones(savedMilestones(setup));
+      }
+      cancelMilestoneEdit();
       return;
     }
     resetFields();
@@ -171,6 +206,41 @@ export function CreateProjectDrawer({
     setWorkflow(initialWorkflowSelection(issueStatusPresets));
   }
 
+  // Adding comes first and removing last, so there is always a default status.
+  async function saveWorkflow(projectId: string, before: ProjectSetup) {
+    const statuses = withPresets(before, issueStatusPresets);
+    const statusIds = new Map(statuses.map((s) => [s.presetId, s.id]));
+    for (const { id } of issueStatusPresets) {
+      if (!workflow.presetIds.includes(id) || statusIds.has(id)) continue;
+      statusIds.set(id, (await callAction(addIssueStatusPresetToProject(projectId, id))).id);
+    }
+    const nextDefault = workflow.defaultPresetId;
+    if (nextDefault && nextDefault !== statuses.find((s) => s.isDefault)?.presetId) {
+      await callAction(setDefaultStatus("issue", statusIds.get(nextDefault)!, projectId));
+    }
+    for (const s of statuses) {
+      if (!workflow.presetIds.includes(s.presetId)) await callAction(deleteStatus("issue", s.id, null, projectId));
+    }
+  }
+
+  // One at a time, because milestones are listed in the order they were made.
+  async function saveMilestones(projectId: string, before: ProjectSetup) {
+    for (const old of before.milestones) {
+      if (!milestones.some((m) => m.id === old.id)) await callAction(deleteMilestone(old.id));
+    }
+    for (const m of milestones) {
+      const input = { name: m.name, description: m.description };
+      if (!m.id) {
+        const { id } = await callAction(addMilestone(projectId, input));
+        // So that saving again after a problem doesn't add it twice.
+        setMilestones((list) => list.map((x) => (x.key === m.key ? { ...x, id } : x)));
+        continue;
+      }
+      const old = before.milestones.find((x) => x.id === m.id);
+      if (old && (old.name !== m.name || (old.description ?? "") !== m.description)) await callAction(updateMilestone(m.id, input));
+    }
+  }
+
   async function saveEdit() {
     if (!project) return;
     if (!name.trim()) {
@@ -179,6 +249,10 @@ export function CreateProjectDrawer({
     }
     if (!leadId) {
       toast.error("Pick a project lead");
+      return;
+    }
+    if (setup && workflow.presetIds.length === 0) {
+      toast.error("Choose at least one issue status");
       return;
     }
     setPending("publish");
@@ -198,12 +272,17 @@ export function CreateProjectDrawer({
       const toRemove = [...previous].filter((id) => !desired.has(id) && id !== currentUserId);
       await Promise.all(toAdd.map((id) => callAction(addProjectMember(project.id, id))));
       await Promise.all(toRemove.map((id) => callAction(removeProjectMember(project.id, id))));
+      if (setup) {
+        await saveWorkflow(project.id, setup);
+        await saveMilestones(project.id, setup);
+      }
       toast.success("Project updated");
       setOpen(false);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to update project");
     } finally {
       setPending(null);
+      router.refresh();
     }
   }
 
@@ -287,12 +366,24 @@ export function CreateProjectDrawer({
     }
   }
 
+  const locked = Object.fromEntries(
+    (setup ? withPresets(setup, issueStatusPresets) : [])
+      .filter((s) => s.issues > 0 || !can.removeStatus)
+      .map((s) => [
+        s.presetId,
+        s.issues > 0
+          ? { note: `${s.issues} issue${s.issues === 1 ? "" : "s"}`, reason: "Issues are in this status. Remove it in the project's settings, where you can move them first." }
+          : { note: "", reason: "Your role doesn't allow removing statuses." },
+      ]),
+  );
+
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) reset();
+        // An edit starts from what is saved now, not from when the page opened.
+        if (!next || isEdit) reset();
       }}
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
@@ -434,7 +525,6 @@ export function CreateProjectDrawer({
             </div>
           </section>
 
-          {!isEdit && (
           <section className="flex flex-col gap-2 border-t border-border pt-4">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Issue workflow</h3>
             <p className="text-xs text-muted-foreground">The statuses (board columns) this project&apos;s issues move through.</p>
@@ -442,12 +532,18 @@ export function CreateProjectDrawer({
               presets={issueStatusPresets}
               value={workflow}
               onChange={setWorkflow}
-              disabled={!!pending}
+              disabled={!!pending || !can.changeWorkflow}
+              locked={locked}
+              hint={
+                !isEdit
+                  ? undefined
+                  : can.changeWorkflow
+                    ? "Change their order in the project's settings."
+                    : "Your role doesn't allow changing this workflow."
+              }
             />
           </section>
-          )}
 
-          {!isEdit && (
           <section className="flex flex-col gap-2 border-t border-border pt-4">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Milestones</h3>
             {milestones.length > 0 ? (
@@ -467,19 +563,29 @@ export function CreateProjectDrawer({
                       <div className="truncate text-sm font-medium text-foreground">{m.name}</div>
                       {m.description && <div className="truncate text-xs text-muted-foreground">{m.description}</div>}
                     </div>
-                    <button type="button" onClick={() => editMilestone(m)} className="shrink-0 text-muted-foreground hover:text-foreground">
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMilestones(milestones.filter((x) => x.key !== m.key));
-                        if (editingKey === m.key) cancelMilestoneEdit();
-                      }}
-                      className="shrink-0 text-muted-foreground hover:text-red-400"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {(!m.id || can.editMilestone) && (
+                      <button
+                        type="button"
+                        title="Edit milestone"
+                        onClick={() => editMilestone(m)}
+                        className="shrink-0 text-muted-foreground hover:text-foreground"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    {(!m.id || can.removeMilestone) && (
+                      <button
+                        type="button"
+                        title="Delete milestone"
+                        onClick={() => {
+                          setMilestones(milestones.filter((x) => x.key !== m.key));
+                          if (editingKey === m.key) cancelMilestoneEdit();
+                        }}
+                        className="shrink-0 text-muted-foreground hover:text-red-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -488,6 +594,7 @@ export function CreateProjectDrawer({
                 No milestones yet — add the key checkpoints for this project.
               </p>
             )}
+            {(can.createMilestone || editingKey) && (
             <div className="flex flex-col gap-1.5 rounded-md border border-border bg-muted/20 p-2.5">
               <Input
                 value={msName}
@@ -515,14 +622,14 @@ export function CreateProjectDrawer({
                 </Button>
               </div>
             </div>
+            )}
           </section>
-          )}
         </div>
 
         <DialogFooter className="shrink-0 flex-wrap gap-y-2">
           {isEdit ? (
             <>
-              <span className="text-xs text-faint-foreground">Workflow and milestones are managed in project settings.</span>
+              <span className="text-xs text-faint-foreground">Nothing changes until you save. The team can&apos;t be changed.</span>
               <Button type="button" variant="primary" disabled={!!pending} onClick={saveEdit}>
                 {pending ? "Saving..." : "Save changes"}
               </Button>
