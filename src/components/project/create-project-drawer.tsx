@@ -27,7 +27,7 @@ import { UserAvatar } from "@/components/shared/user-avatar";
 import { createProject, updateProject, addProjectMember, removeProjectMember } from "@/actions/projects";
 import { addMilestone, deleteMilestone, updateMilestone } from "@/actions/milestones";
 import { addIssueStatusPresetToProject } from "@/actions/issue-status-presets";
-import { deleteStatus, setDefaultStatus } from "@/actions/statuses";
+import { deleteStatus, reorderStatuses, setDefaultStatus } from "@/actions/statuses";
 import { callAction } from "@/lib/action-result";
 import { PRIORITIES, DATE_GRANULARITIES, type DateGranularity } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -210,16 +210,27 @@ export function CreateProjectDrawer({
   async function saveWorkflow(projectId: string, before: ProjectSetup) {
     const statuses = withPresets(before, issueStatusPresets);
     const statusIds = new Map(statuses.map((s) => [s.presetId, s.id]));
-    for (const { id } of issueStatusPresets) {
-      if (!workflow.presetIds.includes(id) || statusIds.has(id)) continue;
-      statusIds.set(id, (await callAction(addIssueStatusPresetToProject(projectId, id))).id);
+    const order = before.workflow.map((s) => s.id);
+    for (const id of workflow.presetIds) {
+      if (statusIds.has(id)) continue;
+      const status = await callAction(addIssueStatusPresetToProject(projectId, id));
+      statusIds.set(id, status.id);
+      order.push(status.id);
     }
     const nextDefault = workflow.defaultPresetId;
     if (nextDefault && nextDefault !== statuses.find((s) => s.isDefault)?.presetId) {
       await callAction(setDefaultStatus("issue", statusIds.get(nextDefault)!, projectId));
     }
     for (const s of statuses) {
-      if (!workflow.presetIds.includes(s.presetId)) await callAction(deleteStatus("issue", s.id, null, projectId));
+      if (workflow.presetIds.includes(s.presetId)) continue;
+      await callAction(deleteStatus("issue", s.id, null, projectId));
+      order.splice(order.indexOf(s.id), 1);
+    }
+    // Statuses without a preset aren't in the dialog; they go last if the order changes.
+    const chosen = workflow.presetIds.map((id) => statusIds.get(id)!);
+    const listed = order.filter((id) => chosen.includes(id));
+    if (listed.join() !== chosen.join()) {
+      await callAction(reorderStatuses("issue", [...chosen, ...order.filter((id) => !chosen.includes(id))], projectId));
     }
   }
 
@@ -527,20 +538,14 @@ export function CreateProjectDrawer({
 
           <section className="flex flex-col gap-2 border-t border-border pt-4">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Issue workflow</h3>
-            <p className="text-xs text-muted-foreground">The statuses (board columns) this project&apos;s issues move through.</p>
+            <p className="text-xs text-muted-foreground">The statuses (board columns) this project&apos;s issues move through, in order.</p>
             <IssueWorkflowPicker
               presets={issueStatusPresets}
               value={workflow}
               onChange={setWorkflow}
               disabled={!!pending || !can.changeWorkflow}
               locked={locked}
-              hint={
-                !isEdit
-                  ? undefined
-                  : can.changeWorkflow
-                    ? "Change their order in the project's settings."
-                    : "Your role doesn't allow changing this workflow."
-              }
+              hint={can.changeWorkflow ? undefined : "Your role doesn't allow changing this workflow."}
             />
           </section>
 
