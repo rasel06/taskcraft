@@ -25,7 +25,7 @@ import { formatDate } from "@/lib/utils";
 import { DeleteProjectDialog } from "@/components/project/delete-project-dialog";
 import { CreateProjectDrawer } from "@/components/project/create-project-drawer";
 import type { IssueStatusPresetDef } from "@/lib/project-status";
-import type { ProjectOverview, TeamWithProjects, UserLite } from "@/lib/types";
+import type { ProjectOverview, ProjectSetup, TeamWithProjects, UserLite } from "@/lib/types";
 
 type GroupBy = "none" | "team" | "status" | "priority";
 type OrderBy = "target" | "priority" | "name" | "created";
@@ -42,12 +42,15 @@ function groupKey(project: ProjectOverview, groupBy: GroupBy) {
 export function ProjectList({
   projects,
   statuses,
+  setups,
   allTeams,
   users,
   issueStatusPresets,
   currentUserId,
 }: {
   projects: ProjectOverview[];
+  // By project id, for those the person may edit.
+  setups: Record<string, ProjectSetup>;
   statuses: ProjectStatusDef[];
   // Passed through to the edit dialog (reused New project drawer).
   allTeams: TeamWithProjects[];
@@ -342,6 +345,7 @@ export function ProjectList({
                           users={users}
                           issueStatusPresets={issueStatusPresets}
                           project={p}
+                          setup={setups[p.id]}
                           currentUserId={currentUserId}
                           trigger={
                             <button

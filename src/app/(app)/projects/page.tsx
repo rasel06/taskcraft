@@ -1,6 +1,6 @@
 import { FolderKanban, Plus } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
-import { getProjectsOverview, getVisibleTeams, getAllUsers, getProjectStatuses, getIssueStatusPresets } from "@/lib/data";
+import { getProjectSetups, getProjectsOverview, getVisibleTeams, getAllUsers, getProjectStatuses, getIssueStatusPresets } from "@/lib/data";
 import { ProjectList } from "@/components/project/project-list";
 import { CreateProjectDrawer } from "@/components/project/create-project-drawer";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ export default async function ProjectsPage() {
   ]);
   const creatableTeams = teams.filter((t) => t.canCreateProject);
   const issueStatusPresets = await getIssueStatusPresets();
+  const setups = await getProjectSetups(user, projects.filter((p) => p.canManage).map((p) => p.id));
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
@@ -45,6 +46,7 @@ export default async function ProjectsPage() {
       ) : (
         <ProjectList
           projects={projects}
+          setups={setups}
           statuses={statuses}
           allTeams={teams}
           users={users}

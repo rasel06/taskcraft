@@ -1,5 +1,5 @@
 import { isSqlite, prisma } from "@/lib/prisma";
-import { issueWhere, projectWhere, teamWhere } from "@/lib/policy";
+import { issueWhere, projectWhere, statusAccess, teamWhere } from "@/lib/policy";
 import { parseIssueAttachments } from "@/lib/attachments";
 import { toDay } from "@/lib/due-dates";
 import { withoutCreator } from "@/lib/project-members";
@@ -15,7 +15,7 @@ import {
   type ProjectStatusCategory,
   type ProjectStatusDef,
 } from "@/lib/project-status";
-import type { TeamWithProjects, UserLite, ProjectOverview, CycleOverview, CycleStatus } from "@/lib/types";
+import type { TeamWithProjects, UserLite, ProjectOverview, ProjectSetup, CycleOverview, CycleStatus } from "@/lib/types";
 import type { IssueLink, IssueLinks, IssueView } from "@/lib/issue-view";
 import type { IssueOptions } from "@/lib/labels";
 import { setupFromRow, type SavedFilterDef } from "@/lib/saved-filters";
@@ -298,6 +298,53 @@ export async function getProjectsOverview(
     team: p.team,
     lead: p.lead,
   }));
+}
+
+// For the Edit project dialog, by project id: of the given projects, those the
+// person may edit.
+export async function getProjectSetups(user: AuthUser, projectIds: string[]): Promise<Record<string, ProjectSetup>> {
+  const projects = await prisma.project.findMany({
+    where: { id: { in: projectIds }, AND: projectWhere(user, "project.update") },
+    select: { id: true, milestones: { orderBy: { createdAt: "asc" }, select: { id: true, name: true, description: true } } },
+  });
+  const ids = projects.map((p) => p.id);
+  await ensureIssueStatuses(ids);
+  const milestoneProjects = async (key: "milestone.create" | "milestone.update" | "milestone.delete") => {
+    const rows = await prisma.project.findMany({ where: { id: { in: ids }, AND: projectWhere(user, key) }, select: { id: true } });
+    return new Set(rows.map((r) => r.id));
+  };
+  const [statuses, usage, creatable, editable, deletable] = await Promise.all([
+    prisma.issueStatus.findMany({ where: { projectId: { in: ids } }, orderBy: ISSUE_STATUS_ORDER }),
+    prisma.issue.groupBy({ by: ["projectId", "status"], where: { projectId: { in: ids } }, _count: { _all: true } }),
+    milestoneProjects("milestone.create"),
+    milestoneProjects("milestone.update"),
+    milestoneProjects("milestone.delete"),
+  ]);
+  const access = statusAccess(user, "issue_status");
+  return Object.fromEntries(
+    projects.map((p) => [
+      p.id,
+      {
+        workflow: statuses
+          .filter((s) => s.projectId === p.id)
+          .map((s) => ({
+            id: s.id,
+            presetId: s.presetId,
+            name: s.name,
+            isDefault: s.isDefault,
+            issues: usage.find((u) => u.projectId === p.id && u.status === s.name)?._count._all ?? 0,
+          })),
+        milestones: p.milestones,
+        can: {
+          changeWorkflow: access.update,
+          removeStatus: access.delete,
+          createMilestone: creatable.has(p.id),
+          editMilestone: editable.has(p.id),
+          removeMilestone: deletable.has(p.id),
+        },
+      },
+    ]),
+  );
 }
 
 export async function getAllVisibleIssues(user: AuthUser): Promise<IssueView[]> {

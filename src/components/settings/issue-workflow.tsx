@@ -420,11 +420,16 @@ export function IssueWorkflowPicker({
   value,
   onChange,
   disabled,
+  locked = {},
+  hint = "You can change this later in the project's settings.",
 }: {
   presets: IssueStatusPresetDef[];
   value: WorkflowSelection;
   onChange: (next: WorkflowSelection) => void;
   disabled?: boolean;
+  // Chosen statuses that can't be unticked, by preset id: a short note to show, and why.
+  locked?: Record<string, { note: string; reason: string }>;
+  hint?: string;
 }) {
   const selected = new Set(value.presetIds);
 
@@ -452,7 +457,8 @@ export function IssueWorkflowPicker({
                 type="button"
                 role="checkbox"
                 aria-checked={on}
-                disabled={disabled}
+                disabled={disabled || (on && !!locked[p.id])}
+                title={on ? locked[p.id]?.reason : undefined}
                 onClick={() => toggle(p.id)}
                 className="flex min-w-0 flex-1 items-center gap-2 text-left"
               >
@@ -466,6 +472,7 @@ export function IssueWorkflowPicker({
                 </span>
                 <ProjectStatusIcon status={{ ...p, isDefault: false }} className="h-3.5 w-3.5" />
                 <span className={cn("truncate", on && "text-foreground")}>{p.name}</span>
+                {on && locked[p.id] && <span className="shrink-0 text-xs text-muted-foreground">{locked[p.id].note}</span>}
               </button>
               {on && (
                 <button
@@ -483,8 +490,7 @@ export function IssueWorkflowPicker({
         })}
       </div>
       <p className="text-xs text-faint-foreground">
-        {value.presetIds.length} status{value.presetIds.length === 1 ? "" : "es"} selected · ★ marks where new issues start.
-        You can change this later in the project&apos;s settings.
+        {value.presetIds.length} status{value.presetIds.length === 1 ? "" : "es"} selected · ★ marks where new issues start. {hint}
       </p>
     </div>
   );

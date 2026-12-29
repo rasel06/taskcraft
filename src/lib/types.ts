@@ -56,6 +56,14 @@ export interface ProjectOverview {
   lead: { id: string; name: string; avatarUrl: string | null };
 }
 
+// What the Edit project dialog needs beyond the overview.
+export interface ProjectSetup {
+  // `issues` is how many are in the status.
+  workflow: { id: string; presetId: string | null; name: string; isDefault: boolean; issues: number }[];
+  milestones: { id: string; name: string; description: string | null }[];
+  can: { changeWorkflow: boolean; removeStatus: boolean; createMilestone: boolean; editMilestone: boolean; removeMilestone: boolean };
+}
+
 export interface TeamWithProjects {
   id: string;
   name: string;
