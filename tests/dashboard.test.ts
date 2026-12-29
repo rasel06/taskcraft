@@ -61,7 +61,7 @@ test("someone without issues or projects gets an empty dashboard", async () => {
   const { weeks, priorities, ...rest } = await getDashboard({ id: ids.ann, role: null });
   assert.deepEqual(rest, {
     counts: { open: 0, overdue: 0, soon: 0, blocked: 0, quiet: 0 }, attention: [], attentionTotal: 0, projects: [], projectTotal: 0,
-    progress: { total: 0, done: 0, started: 0, partial: 0 },
+    progress: { total: 0, done: 0, started: 0, partial: 0, cancelled: 0 },
   });
   assert.equal(weeks.length, WEEKS);
   assert.ok(weeks.every((w) => w.created === 0 && w.closed === 0));
@@ -131,9 +131,9 @@ test("progress and priorities add up over every visible project", async () => {
 
   const now = await dashboard("ann");
   const stages = now.projects.find((p) => p.id === id)!;
-  assert.deepEqual([stages.total, stages.done, stages.started, stages.partial], [5, 2, 2, 1]);
-  const grown = (["total", "done", "started", "partial"] as const).map((key) => now.progress[key] - before.progress[key]);
-  assert.deepEqual(grown, [5, 2, 2, 1]);
+  assert.deepEqual([stages.total, stages.done, stages.started, stages.partial, stages.cancelled], [4, 1, 2, 1, 1], "a cancelled issue doesn't count");
+  const grown = (["total", "done", "started", "partial", "cancelled"] as const).map((key) => now.progress[key] - before.progress[key]);
+  assert.deepEqual(grown, [4, 1, 2, 1, 1]);
   assert.equal(now.priorities[0].count, 1);
   assert.equal(now.priorities.reduce((n, p) => n + p.count, 0), now.counts.open);
 });
@@ -156,7 +156,7 @@ test("an issue moves its project forward with every step of the workflow", async
 });
 
 test("shares follow the order of the workflow, and percentages don't round to an end", () => {
-  const status = (name: string, category: "planned" | "started" | "canceled", position: number) => ({ name, category, position });
+  const status = (name: string, category: "planned" | "started" | "canceled", position: number) => ({ name, category, position, progress: null });
   const shares = issueShares([status("Second", "started", 5), status("New", "planned", 0), status("First", "started", 2), status("Dropped", "canceled", 1)]);
   assert.deepEqual(Object.fromEntries(shares), { Second: 2 / 3, New: 0, First: 1 / 3, Dropped: 1 });
   assert.deepEqual([percentOf(0, 0), percentOf(0, 9), percentOf(0.5, 1000), percentOf(999.5, 1000), percentOf(1000, 1000)], [0, 0, 1, 99, 100]);

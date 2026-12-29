@@ -3,6 +3,7 @@
 // person exporting can see.
 import { fromDay, today } from "@/lib/due-dates";
 import type { IssueView } from "@/lib/issue-view";
+import { percentOf } from "@/lib/project-status";
 import { parseLabels } from "@/lib/labels";
 
 // A day is "YYYY-MM-DD" and becomes a real date in Excel.
@@ -42,6 +43,8 @@ export const ISSUE_COLUMNS: ExportColumn<IssueView>[] = [
   { header: "Project", value: (i) => i.projectName, width: 24 },
   { header: "Team", value: (i) => i.teamIdentifier, width: 10 },
   { header: "Status", value: (i) => i.status },
+  // Cancelled issues don't count.
+  { header: "Progress %", value: (i) => (i.category === "canceled" ? null : percentOf(i.share, 1)), width: 12 },
   { header: "Priority", value: (i) => i.priority },
   { header: "Assignees", value: (i) => i.assignees.map((a) => a.name).join(", "), width: 28 },
   { header: "Labels", value: (i) => parseLabels(i.labels).join(", "), width: 20 },

@@ -306,9 +306,9 @@ export function StatusFormDialog({
 }: {
   kind: StatusKind;
   projectId?: string | null;
-  status?: Pick<ProjectStatusDef, "id" | "name" | "color" | "category">;
+  status?: Pick<ProjectStatusDef, "id" | "name" | "color" | "category"> & { progress?: number | null };
   // Overrides the default create/update action (used by the preset library).
-  save?: (input: { name: string; category: ProjectStatusCategory; color: string }) => Promise<unknown>;
+  save?: (input: { name: string; category: ProjectStatusCategory; color: string; progress: number | null }) => Promise<unknown>;
   title?: string;
   description?: string;
   trigger?: React.ReactNode;
@@ -322,6 +322,7 @@ export function StatusFormDialog({
   const [name, setName] = React.useState(status?.name ?? "");
   const [category, setCategory] = React.useState<ProjectStatusCategory>(status?.category ?? "planned");
   const [color, setColor] = React.useState(status?.color ?? PROJECT_STATUS_COLORS[2]);
+  const [progress, setProgress] = React.useState(String(status?.progress ?? ""));
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -332,6 +333,7 @@ export function StatusFormDialog({
       setName(status?.name ?? "");
       setCategory(status?.category ?? "planned");
       setColor(status?.color ?? PROJECT_STATUS_COLORS[2]);
+      setProgress(String(status?.progress ?? ""));
       setError(null);
     }
   }
@@ -355,7 +357,7 @@ export function StatusFormDialog({
     setPending(true);
     try {
       if (save) {
-        await save({ name, category, color });
+        await save({ name, category, color, progress: progress === "" ? null : Number(progress) });
         toast.success(isEdit ? "Status updated" : "Status created");
       } else if (isEdit) {
         await callAction(updateStatus(kind, status.id, { name, category, color }, projectId));
@@ -430,10 +432,31 @@ export function StatusFormDialog({
               </Select>
               {kind === "issue" && (
                 <p className="text-[11px] text-faint-foreground">
-                  Completed and canceled statuses count as closed. In progress ones count partly in project progress, by their order in the project.
+                  Completed and canceled statuses count as closed. In progress ones count partly in project progress.
                 </p>
               )}
             </div>
+
+            {kind === "issue" && category === "started" && (
+              <div className="space-y-1.5">
+                <Label htmlFor={`status-progress-${status?.id ?? "new"}`}>Progress in new projects</Label>
+                <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                  <Input
+                    id={`status-progress-${status?.id ?? "new"}`}
+                    inputMode="numeric"
+                    value={progress}
+                    onChange={(e) => setProgress(e.target.value.replace(/\D/g, "").slice(0, 2))}
+                    placeholder="Auto"
+                    className="w-20"
+                  />
+                  %
+                </span>
+                <p className="text-[11px] text-faint-foreground">
+                  How far along an issue in this status is. Leave it empty for automatic, by the order in the project. Projects that use the status
+                  already keep their own.
+                </p>
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <Label>Color</Label>

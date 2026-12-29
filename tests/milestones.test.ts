@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { getProjectIssues, getProjectSetups, getVisibleTeams } from "@/lib/data";
 import { MANAGER_GRANTS, serializeGrants } from "@/lib/grants";
 import { prisma } from "@/lib/prisma";
-import { percentOf, progressOf } from "@/lib/project-status";
+import { issueStanding, percentDone, progressOf, statusLookup } from "@/lib/project-status";
 import * as issuesActions from "@/actions/issues";
 import * as milestonesActions from "@/actions/milestones";
 import { unwrap } from "./unwrap";
@@ -92,10 +92,10 @@ test("deleting a milestone keeps its issues", async () => {
 });
 
 test("a milestone's progress counts like a project's", () => {
-  const status = (name: string, category: string, position: number) => ({ id: name, name, color: "", category, position, isDefault: false }) as never;
+  const status = (name: string, category: string, position: number) => ({ id: name, name, color: "", category, position, isDefault: false, progress: null }) as never;
   const workflow = [status("Todo", "planned", 0), status("Doing", "started", 1), status("Done", "completed", 2)];
-  const progress = progressOf(["Todo", "Doing", "Done", "Done", "Unknown"], workflow);
-  assert.deepEqual(progress, { total: 5, done: 2, started: 1, partial: 0.5 });
-  assert.equal(percentOf(progress.done + progress.partial, progress.total), 50);
-  assert.deepEqual(progressOf([], workflow), { total: 0, done: 0, started: 0, partial: 0 });
+  const progress = progressOf(["Todo", "Doing", "Done", "Done", "Unknown"].map((s) => issueStanding({ status: s, progress: null }, statusLookup(workflow))));
+  assert.deepEqual(progress, { total: 5, done: 2, started: 1, partial: 0.5, cancelled: 0 });
+  assert.equal(percentDone(progress), 50);
+  assert.deepEqual(progressOf([]), { total: 0, done: 0, started: 0, partial: 0, cancelled: 0 });
 });

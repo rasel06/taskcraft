@@ -50,12 +50,13 @@ import { markIssueViewed } from "@/actions/comments";
 import { inboxChanged } from "@/components/inbox/use-unread-count";
 import { callAction } from "@/lib/action-result";
 import { IssueLinkProperties, SubtasksSection } from "@/components/issue/issue-links";
+import { IssueProgressField } from "@/components/issue/issue-progress";
 import { MilestoneSelect } from "@/components/issue/milestone-select";
 import { LabelChips, LabelPicker } from "@/components/issue/labels";
 import { parseLabels } from "@/lib/labels";
 import { DueBadge, DueDatePicker } from "@/components/issue/due-date";
 import { dueState } from "@/lib/due-dates";
-import { isClosedCategory } from "@/lib/project-status";
+import { isClosedCategory, type ProjectStatusCategory } from "@/lib/project-status";
 import { PRIORITIES } from "@/lib/constants";
 import { TRASH_DAYS } from "@/lib/trash-days";
 import { useProjectIssueStatuses } from "@/components/shared/issue-statuses-context";
@@ -86,6 +87,11 @@ export type { IssueCommentEntry };
 
 export interface IssueDetail {
   id: string;
+  category: ProjectStatusCategory;
+  // The percentage set on the issue itself, and how far along it would be
+  // without one, from 0 to 1.
+  ownProgress: number | null;
+  automaticShare: number;
   projectId: string;
   title: string;
   description: string | null;
@@ -589,6 +595,15 @@ export function IssueDetailModal({
                     )}
                   </SelectContent>
                 </Select>
+              </Property>
+
+              <Property label="Progress">
+                <IssueProgressField
+                  issue={issue}
+                  automatic={issue.automaticShare}
+                  disabled={!canEdit}
+                  onChange={(progress) => updateField({ progress }, "Failed to update the progress")}
+                />
               </Property>
 
               <Property label="Priority">

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { getActivityReferenceNames } from "@/lib/data";
 import { formatDay } from "@/lib/due-dates";
+import { formatProgress } from "@/lib/project-status";
 import { boldTg, boldSlack, escapeHtml, escapeMrkdwn, statusBadge, priorityBadge } from "@/lib/notify/render";
 
 export interface FieldChange {
@@ -44,6 +45,7 @@ const ISSUE_FIELD_LABELS: Record<string, string> = {
   dueDate: "Due date",
   parentId: "Parent",
   blockedBy: "Blocked by",
+  progress: "Progress",
 };
 
 const PROJECT_FIELD_LABELS: Record<string, string> = {
@@ -94,6 +96,7 @@ export async function formatIssueChanges(changes: FieldChange[]): Promise<Change
       if (c.field === "priority") return { ...line, badge: priorityBadge };
       if (c.field === "dueDate") return { label, from: c.from ? formatDay(c.from) : "—", to: c.to ? formatDay(c.to) : "—" };
       if (c.field === "description") return { label };
+      if (c.field === "progress") return { label, from: formatProgress(c.from), to: formatProgress(c.to) };
       if (c.field === "milestoneId" || c.field === "cycleId") {
         const toName = (id: string | null) => (id ? (linkNames[id] ?? "Unknown") : "—");
         return { label, from: toName(c.from), to: toName(c.to) };

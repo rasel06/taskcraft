@@ -1,9 +1,12 @@
 import type { IssueAttachment } from "@/lib/attachments";
+import type { IssueStanding } from "@/lib/project-status";
 
-export interface IssueView {
+export interface IssueView extends IssueStanding {
   id: string;
   title: string;
   status: string;
+  // The percentage set on the issue itself, if any. `share` is what counts.
+  ownProgress: number | null;
   priority: string;
   labels: string;
   createdAt: string;

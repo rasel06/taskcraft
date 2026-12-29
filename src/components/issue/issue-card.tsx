@@ -24,6 +24,7 @@ import { DueBadge } from "@/components/issue/due-date";
 import { LabelChips } from "@/components/issue/labels";
 import { BlockedBadge, MilestoneBadge, ParentBadge, SubtaskBadge } from "@/components/issue/link-badges";
 import { QuietBadge } from "@/components/issue/quiet-badge";
+import { IssueProgressBadge, IssueProgressBar } from "@/components/issue/issue-progress";
 import { IssueTimelineButton } from "@/components/issue/issue-timeline";
 import type { IssueView } from "@/lib/issue-view";
 
@@ -92,6 +93,7 @@ export function IssueCard({
         <span className="min-w-0 flex-1 truncate text-xs text-foreground">
           {issue.title}
         </span>
+        <IssueProgressBadge issue={issue} />
         <SubtaskBadge subtasks={issue.subtasks} />
         <BlockedBadge blockedBy={issue.blockedBy} compact />
         <QuietBadge quiet={issue.quiet} compact />
@@ -138,6 +140,7 @@ export function IssueCard({
             <QuietBadge quiet={issue.quiet} />
           </span>
         )}
+        <IssueProgressBar issue={issue} />
         {showProject && (
           <span className="text-xs text-faint-foreground">
             {issue.projectName}

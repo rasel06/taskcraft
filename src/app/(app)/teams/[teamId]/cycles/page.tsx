@@ -30,7 +30,7 @@ function CycleRow({
   canUpdate: boolean;
   canDelete: boolean;
 }) {
-  const pct = cycle.issueCount ? Math.round((cycle.completedCount / cycle.issueCount) * 100) : 0;
+  const pct = cycle.progressPct;
   const label = cycle.name?.trim() || `Cycle ${cycle.number}`;
   return (
     <div className="flex items-center gap-3 border-b border-border px-5 py-3 hover:bg-muted/40">

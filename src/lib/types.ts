@@ -25,7 +25,7 @@ export interface CycleOverview {
   targetDate: string;
   status: CycleStatus;
   issueCount: number;
-  completedCount: number;
+  progressPct: number;
 }
 
 export interface MilestoneLite {
@@ -65,7 +65,7 @@ export interface ProjectOverview {
 // What the Edit project dialog needs beyond the overview.
 export interface ProjectSetup {
   // `issues` is how many are in the status.
-  workflow: { id: string; presetId: string | null; name: string; isDefault: boolean; issues: number }[];
+  workflow: { id: string; presetId: string | null; name: string; isDefault: boolean; progress: number | null; issues: number }[];
   milestones: { id: string; name: string; description: string | null; issues: number }[];
   can: { changeWorkflow: boolean; removeStatus: boolean; createMilestone: boolean; editMilestone: boolean; removeMilestone: boolean };
 }

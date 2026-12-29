@@ -6,6 +6,7 @@ import { recordAudit } from "@/lib/audit";
 import { authorize } from "@/lib/auth";
 import { dispatchNotification, projectRecipients, appUrl } from "@/lib/notify";
 import { getProjectStatuses, getIssueStatusPresets, workflowRowsFromPresets } from "@/lib/data";
+import { isProgress, MAX_PROGRESS } from "@/lib/project-status";
 import { parseIssueAttachments } from "@/lib/attachments";
 import { deleteUpload } from "@/lib/private-uploads";
 import { trashedFiles } from "@/lib/trash";
@@ -62,6 +63,9 @@ export interface CreateProjectInput {
   // issues start in. Omitted = the presets marked "preselected".
   issueStatusPresetIds?: string[];
   defaultIssueStatusPresetId?: string | null;
+  // The percentage of statuses in progress, by preset id: 0 to 99, or null for
+  // automatic. Those left out start with the preset's.
+  issueStatusProgress?: Record<string, number | null>;
 }
 
 export const createProject = reportErrors(async function (input: CreateProjectInput) {
@@ -87,14 +91,21 @@ export const createProject = reportErrors(async function (input: CreateProjectIn
     ? Array.from(new Set(input.issueStatusPresetIds)).map((id) => byId.get(id)).filter((p) => !!p)
     : presets.filter((p) => p.preselected);
   if (chosen.length === 0) throw new UserError("Choose at least one issue status for the project");
+  const progressOf = (preset: (typeof chosen)[number]) => {
+    const own = input.issueStatusProgress ?? {};
+    const progress = Object.hasOwn(own, preset.id) ? own[preset.id] : preset.progress;
+    if (progress !== null && !isProgress(progress)) throw new UserError(`Progress goes from 0 to ${MAX_PROGRESS}%`);
+    return preset.category === "started" ? progress : null;
+  };
   // Nested create under the project supplies projectId itself.
-  const workflow = workflowRowsFromPresets("", chosen, input.defaultIssueStatusPresetId).map((row) => ({
+  const workflow = workflowRowsFromPresets("", chosen.map((p) => ({ ...p, progress: progressOf(p) })), input.defaultIssueStatusPresetId).map((row) => ({
     presetId: row.presetId,
     name: row.name,
     color: row.color,
     category: row.category,
     position: row.position,
     isDefault: row.isDefault,
+    progress: row.progress,
   }));
 
   const project = await prisma.project.create({

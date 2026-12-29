@@ -15,7 +15,7 @@ import { CreateIssueDialog } from "@/components/issue/create-issue-dialog";
 import { IssueDetailModal } from "@/components/issue/issue-detail-modal";
 import { parseIssueAttachments } from "@/lib/attachments";
 import { toDay } from "@/lib/due-dates";
-import { progressOf } from "@/lib/project-status";
+import { issueStanding, progressOf, statusLookup } from "@/lib/project-status";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/utils";
 import { Plus, Calendar, Settings } from "lucide-react";
@@ -96,6 +96,13 @@ export default async function ProjectPage({
         getIssueLinks(fullSelectedIssue.id, user),
       ])
     : [null, false, false, [], [], {}, { parent: null, subtasks: [], blockedBy: [], blocking: [] }];
+  const automaticShare = fullSelectedIssue
+    ? issueStanding(
+        { status: fullSelectedIssue.status, progress: null },
+        statusLookup(issueStatuses),
+        issues.filter((i) => i.parentId === fullSelectedIssue.id).map((i) => ({ status: i.status, progress: i.ownProgress })),
+      ).share
+    : 0;
   const editableCommentIds = new Set(editableComments.map((c) => c.id));
   const deletableCommentIds = new Set(deletableComments.map((c) => c.id));
 
@@ -161,7 +168,7 @@ export default async function ProjectPage({
             projectId={project.id}
             milestones={project.milestones.map((m) => ({
               ...m,
-              progress: progressOf(issues.filter((i) => i.milestoneId === m.id).map((i) => i.status), issueStatuses),
+              progress: progressOf(issues.filter((i) => i.milestoneId === m.id)),
             }))}
             canCreate={canAddMilestone}
             canUpdate={canEditMilestone > 0}
@@ -180,6 +187,9 @@ export default async function ProjectPage({
             title: fullSelectedIssue.title,
             description: fullSelectedIssue.description,
             status: fullSelectedIssue.status,
+            category: selectedIssue!.category,
+            ownProgress: selectedIssue!.ownProgress,
+            automaticShare,
             priority: fullSelectedIssue.priority,
             labels: fullSelectedIssue.labels,
             attachments: parseIssueAttachments(fullSelectedIssue.attachments),

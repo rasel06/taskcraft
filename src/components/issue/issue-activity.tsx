@@ -1,5 +1,6 @@
 import * as React from "react";
 import { formatDay } from "@/lib/due-dates";
+import { formatProgress } from "@/lib/project-status";
 
 // One row of an issue's audit trail (IssueActivity), shared by the issue
 // dialog's Activity tab and the card's Timeline dialog.
@@ -29,6 +30,7 @@ export const ACTIVITY_FIELD_LABELS: Record<string, string> = {
   dueDate: "Due date",
   parentId: "Parent",
   blockedBy: "Blocked by",
+  progress: "Progress",
 };
 
 export function formatActivityValue(field: string, value: string | null, resolve: NameResolver): string {
@@ -37,6 +39,7 @@ export function formatActivityValue(field: string, value: string | null, resolve
     if (ids.length === 0) return "Unassigned";
     return ids.map((id) => resolve(id) ?? "Unknown").join(", ");
   }
+  if (field === "progress") return formatProgress(value);
   if (!value) return "—";
   if (field === "dueDate") return formatDay(value);
   if (field === "blockedBy") return value.split(",").join(", ");

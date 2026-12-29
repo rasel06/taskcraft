@@ -26,7 +26,8 @@ import {
 import { dispatchNotification, issueRecipients, appUrl, type NotifiableUser } from "@/lib/notify";
 import type { NotificationKind } from "@/lib/notify/kinds";
 
-import { getIssueStatuses, getActivityReferenceNames } from "@/lib/data";
+import { getIssueStatuses, getIssueStatusLookup, getActivityReferenceNames } from "@/lib/data";
+import { isProgress, MAX_PROGRESS } from "@/lib/project-status";
 
 import { cleanLabels } from "@/lib/label-names";
 import { formatDay, fromDay, isDay, toDay } from "@/lib/due-dates";
@@ -389,6 +390,7 @@ const TRACKED_FIELDS = [
   "labels",
   "dueDate",
   "parentId",
+  "progress",
 ] as const;
 
 /**
@@ -434,6 +436,7 @@ const ISSUE_EDITABLE_FIELDS = [
   "attachments",
   "dueDate",
   "parentId",
+  "progress",
   "addBlockerId",
   "removeBlockerId",
 ] as const;
@@ -452,6 +455,8 @@ type IssueChanges = Partial<{
   attachments: IssueAttachment[];
   dueDate: string | null;
   parentId: string | null;
+  // 0 to 99, or null for automatic.
+  progress: number | null;
   // One at a time, so two people adding blockers don't undo each other.
   addBlockerId: string;
   removeBlockerId: string;
@@ -524,6 +529,17 @@ async function saveIssue(
   if (input.status !== undefined && input.status !== before.status) {
     await resolveIssueStatus(before.projectId, input.status);
   }
+
+  // Only an issue in progress has a percentage of its own. It is kept between
+  // such statuses, and dropped with any other change of status.
+  const isStarted = async (status: string) => (await getIssueStatusLookup([before.projectId]))(before.projectId, status)?.category === "started";
+  const newStatus = input.status !== undefined && input.status !== before.status ? input.status : null;
+  if (input.progress !== undefined && input.progress !== null) {
+    if (!isProgress(input.progress)) throw new UserError(`Progress goes from 0 to ${MAX_PROGRESS}%`);
+    if (!(await isStarted(newStatus ?? before.status))) throw new UserError("Only issues in progress can have a percentage of their own");
+  }
+  const dropProgress =
+    input.progress === undefined && before.progress !== null && newStatus !== null && !((await isStarted(before.status)) && (await isStarted(newStatus)));
 
   if (input.title !== undefined) {
     const title = input.title.trim();
@@ -608,11 +624,13 @@ async function saveIssue(
         id: issueId,
       },
 
-      data,
+      // Dropping it isn't listed as a change: the status says it already.
+      data: dropProgress ? { ...data, progress: null } : data,
     });
 
-    const tracked = { ...before, dueDate: toDay(before.dueDate) };
-    const trackedAfter = { ...updated, dueDate: toDay(updated.dueDate) };
+    const text = (progress: number | null) => (progress === null ? null : String(progress));
+    const tracked = { ...before, dueDate: toDay(before.dueDate), progress: text(before.progress) };
+    const trackedAfter = { ...updated, dueDate: toDay(updated.dueDate), progress: text(updated.progress) };
 
     for (const field of TRACKED_FIELDS) {
       const fromValue: string | null = tracked[field];
@@ -785,6 +803,8 @@ async function saveIssue(
 
     if (recipients.length > 0) {
       const changeText = await formatIssueChanges(changes);
+      // Progress changes often, so on its own it is only told in the Inbox.
+      const quietly = changes.every((c) => c.field === "progress");
 
       const newsFor = (userId: string) => {
         const isAssignee = finalAssigneeIds.includes(userId);
@@ -793,7 +813,7 @@ async function saveIssue(
         return { assigned, kind };
       };
 
-      chatNews?.push({
+      if (!quietly) chatNews?.push({
         projectId: issue.projectId,
         issueId: issue.id,
         recipients: recipients.map((r) => ({ user: r, kind: newsFor(r.id).kind })),
@@ -835,7 +855,7 @@ async function saveIssue(
           },
         },
 
-        chatNews && { only: "inbox" },
+        chatNews || quietly ? { only: "inbox" } : undefined,
       );
     }
   }
@@ -892,7 +912,7 @@ export const updateIssues = reportErrors(async function (issueIds: string[], cha
   if (!user) throw new UserError("Not signed in");
 
   const ids = cleanIds(issueIds);
-  const { status, priority, dueDate, milestoneId, addAssigneeId, removeAssigneeId, addLabel, removeLabel } = change;
+  const { status, priority, dueDate, milestoneId, progress, addAssigneeId, removeAssigneeId, addLabel, removeLabel } = change;
   if (priority !== undefined && !(PRIORITIES as readonly string[]).includes(priority)) throw new UserError("Pick a valid priority");
   if (status === "") throw new UserError("Pick a status");
   parseDueDate(dueDate);
@@ -912,6 +932,7 @@ export const updateIssues = reportErrors(async function (issueIds: string[], cha
       if (priority !== undefined && priority !== before.priority) input.priority = priority;
       if (dueDate !== undefined && dueDate !== toDay(before.dueDate)) input.dueDate = dueDate;
       if (milestoneId !== undefined && milestoneId !== before.milestoneId) input.milestoneId = milestoneId;
+      if (progress !== undefined && progress !== before.progress) input.progress = progress;
 
       const assigned = before.assignees.map((a) => a.userId);
       const nextAssigned = assigned.filter((userId) => userId !== removeAssigneeId);

@@ -29,6 +29,7 @@ import {
   deleteIssueStatusPreset,
   reorderIssueStatusPresets,
   setIssueStatusPresetPreselected,
+  setIssueStatusProgress,
   updateIssueStatusPreset,
 } from "@/actions/issue-status-presets";
 import { callAction } from "@/lib/action-result";
@@ -37,6 +38,7 @@ import {
   issueShares,
   type IssueStatusDef,
   type IssueStatusPresetDef,
+  type ProjectStatusCategory,
 } from "@/lib/project-status";
 import type { StatusAccess } from "@/lib/policy";
 import { cn } from "@/lib/utils";
@@ -96,6 +98,73 @@ function IconButton({
       )}
       {...props}
     />
+  );
+}
+
+// How much an issue in a status counts. Only statuses in progress have a
+// percentage to set; without one it is automatic, shown in grey.
+function StatusProgress({
+  status,
+  share,
+  disabled,
+  live,
+  onChange,
+}: {
+  status: { name: string; category: ProjectStatusCategory; progress: number | null };
+  // What it counts now, from 0 to 1.
+  share: number;
+  disabled?: boolean;
+  // Reports every key, for a form that is saved later. Otherwise once, on leaving the field.
+  live?: boolean;
+  // Resolves to false when it wasn't saved.
+  onChange: (progress: number | null) => void | Promise<boolean>;
+}) {
+  const [typed, setTyped] = React.useState<string | null>(null);
+  const saved = status.progress === null ? "" : String(status.progress);
+  const percent = Math.round(share * 100);
+
+  if (status.category !== "started") {
+    return (
+      <span className="w-20 shrink-0 text-right text-xs tabular-nums text-muted-foreground" title="How far along an issue in this status is">
+        {status.category === "canceled" ? "Not counted" : `${percent}%`}
+      </span>
+    );
+  }
+
+  const read = (text: string) => (text === "" ? null : Number(text));
+
+  async function commit() {
+    if (typed === null || read(typed) === status.progress) return setTyped(null);
+    if ((await onChange(read(typed))) === false) setTyped(null);
+  }
+
+  return (
+    <label
+      className="flex w-20 shrink-0 items-center justify-end gap-1 text-xs text-muted-foreground"
+      title="How far along an issue in this status is. Leave empty for automatic."
+    >
+      <input
+        inputMode="numeric"
+        aria-label={`Progress of ${status.name}`}
+        disabled={disabled}
+        // The automatic one shows until something is typed.
+        placeholder={String(percent)}
+        value={typed ?? saved}
+        onChange={(e) => {
+          const text = e.target.value.replace(/\D/g, "").slice(0, 2);
+          if (live) onChange(read(text));
+          else setTyped(text);
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          e.currentTarget.blur();
+        }}
+        className="h-7 w-10 rounded-md border border-input bg-background px-1.5 text-right text-xs tabular-nums text-foreground placeholder:text-faint-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+      />
+      %
+    </label>
   );
 }
 
@@ -180,7 +249,8 @@ export function IssueStatusPresetLibrary({
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate font-medium text-foreground">{p.name}</span>
                 <span className="text-xs text-faint-foreground">
-                  {CATEGORY_LABEL[p.category]} · {used === 0 ? "not used" : `used by ${used} project${used === 1 ? "" : "s"}`}
+                  {CATEGORY_LABEL[p.category]}
+                  {p.category === "started" && p.progress !== null && `, starts at ${p.progress}%`} · {used === 0 ? "not used" : `used by ${used} project${used === 1 ? "" : "s"}`}
                 </span>
               </div>
               <label className="flex items-center gap-2 text-xs text-muted-foreground" title="Ticked by default for new projects">
@@ -199,7 +269,7 @@ export function IssueStatusPresetLibrary({
                     title="Edit status preset"
                     description={
                       used > 0
-                        ? `Changes apply to the ${used} project${used === 1 ? "" : "s"} using it; a rename also renames the status on their issues.`
+                        ? `Changes apply to the ${used} project${used === 1 ? "" : "s"} using it; a rename also renames the status on their issues. They keep their own percentage.`
                         : "Not used by any project yet."
                     }
                     save={(input) => callAction(updateIssueStatusPreset(p.id, input))}
@@ -291,6 +361,17 @@ export function ProjectWorkflowEditor({
     access.update && !busy,
   );
 
+  async function setProgress(statusId: string, progress: number | null) {
+    try {
+      await callAction(setIssueStatusProgress(projectId, statusId, progress));
+      router.refresh();
+      return true;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save the percentage");
+      return false;
+    }
+  }
+
   async function add(presetId: string) {
     setAdding(true);
     try {
@@ -321,7 +402,7 @@ export function ProjectWorkflowEditor({
               )}
               style={{ borderLeftColor: s.color }}
             >
-              {access.update && <GripVertical className="-ml-1 h-4 w-4 shrink-0 cursor-grab text-faint-foreground" />}
+              {access.update && <GripVertical className="-ml-1 hidden h-4 w-4 shrink-0 cursor-grab text-faint-foreground sm:block" />}
               <span className="w-4 text-xs tabular-nums text-faint-foreground">{i + 1}</span>
               <ProjectStatusIcon status={s} className="h-4 w-4" />
               <div className="flex min-w-0 flex-1 flex-col">
@@ -337,9 +418,14 @@ export function ProjectWorkflowEditor({
                   {CATEGORY_LABEL[s.category]} · {count} issue{count === 1 ? "" : "s"}
                 </span>
               </div>
-              <span className="text-xs tabular-nums text-muted-foreground" title="How far along an issue in this status counts in the project's progress">
-                {Math.round((shares.get(s.name) ?? 0) * 100)}% done
-              </span>
+              <StatusProgress
+                // Starts afresh when the saved one changes.
+                key={String(s.progress)}
+                status={s}
+                share={shares.get(s.name) ?? 0}
+                disabled={!access.update || busy}
+                onChange={(progress) => setProgress(s.id, progress)}
+              />
               <div className="flex items-center gap-1">
                 {access.update && (
                   <IconButton
@@ -372,8 +458,9 @@ export function ProjectWorkflowEditor({
       </ol>
 
       <p className="text-xs text-faint-foreground">
-        The percentages decide the project&apos;s progress. Closed statuses count in full, and the ones in progress split the way in
-        between by their order here.
+        The percentages say how far along an issue is, unless it has its own, and make up the project&apos;s progress. Type one for a
+        status in progress, or leave it empty for automatic: those split the way evenly by their order here. Cancelled issues don&apos;t
+        count.
       </p>
       {access.update ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -406,13 +493,17 @@ export function ProjectWorkflowEditor({
 export interface WorkflowSelection {
   presetIds: string[];
   defaultPresetId: string | null;
+  // The percentages of statuses in progress, by preset id. Also of those not chosen.
+  progress: Record<string, number | null>;
 }
 
 export function initialWorkflowSelection(presets: IssueStatusPresetDef[]): WorkflowSelection {
   const chosen = presets.filter((p) => p.preselected);
   const def = chosen.find((p) => p.category === "backlog") ?? chosen[0];
-  return { presetIds: chosen.map((p) => p.id), defaultPresetId: def?.id ?? null };
+  return { presetIds: chosen.map((p) => p.id), defaultPresetId: def?.id ?? null, progress: presetProgress(presets) };
 }
+
+export const presetProgress = (presets: IssueStatusPresetDef[]) => Object.fromEntries(presets.map((p) => [p.id, p.progress]));
 
 // The chosen statuses in column order, each with how far along it counts, and
 // the others below. ★ picks where new issues start.
@@ -434,7 +525,10 @@ export function IssueWorkflowPicker({
   hint?: string;
 }) {
   const ids = value.presetIds;
-  const chosen = ids.flatMap((id) => presets.find((p) => p.id === id) ?? []);
+  const chosen = ids.flatMap((id) => {
+    const preset = presets.find((p) => p.id === id);
+    return preset ? [{ ...preset, progress: value.progress[id] ?? null }] : [];
+  });
   const others = presets.filter((p) => !ids.includes(p.id));
   const shares = issueShares(chosen.map((p, position) => ({ ...p, position })));
   const reorder = (presetIds: string[]) => onChange({ ...value, presetIds });
@@ -445,12 +539,12 @@ export function IssueWorkflowPicker({
     const rank = (x: string) => presets.findIndex((p) => p.id === x);
     const later = ids.findIndex((x) => rank(x) > rank(id));
     const at = later === -1 ? ids.length : later;
-    onChange({ presetIds: [...ids.slice(0, at), id, ...ids.slice(at)], defaultPresetId: value.defaultPresetId ?? id });
+    onChange({ ...value, presetIds: [...ids.slice(0, at), id, ...ids.slice(at)], defaultPresetId: value.defaultPresetId ?? id });
   }
 
   function remove(id: string) {
     const presetIds = ids.filter((x) => x !== id);
-    onChange({ presetIds, defaultPresetId: value.defaultPresetId === id ? (presetIds[0] ?? null) : value.defaultPresetId });
+    onChange({ ...value, presetIds, defaultPresetId: value.defaultPresetId === id ? (presetIds[0] ?? null) : value.defaultPresetId });
   }
 
   return (
@@ -479,9 +573,13 @@ export function IssueWorkflowPicker({
                 note={locked[p.id]?.note}
                 onClick={() => remove(p.id)}
               />
-              <span className="shrink-0 text-xs tabular-nums text-muted-foreground" title="How far along an issue in this status counts in the project's progress">
-                {Math.round((shares.get(p.name) ?? 0) * 100)}% done
-              </span>
+              <StatusProgress
+                live
+                status={p}
+                share={shares.get(p.name) ?? 0}
+                disabled={disabled}
+                onChange={(progress) => onChange({ ...value, progress: { ...value.progress, [p.id]: progress } })}
+              />
               {!disabled && (
                 <span className="flex shrink-0">
                   <IconButton title={`Move ${p.name} up`} disabled={i === 0} onClick={() => reorder(moveStatusId(ids, p.id, ids[i - 1]))}>
@@ -516,7 +614,7 @@ export function IssueWorkflowPicker({
       )}
       <p className="text-xs text-faint-foreground">
         {hint ??
-          "Drag or use the arrows to change the order. ★ marks where new issues start. The percentages make up the project's progress: statuses in progress split the way between 0% and 100% by their order."}
+          "Drag or use the arrows to change the order. ★ marks where new issues start. The percentages make up the project's progress. Type one for a status in progress, or leave it empty for automatic: those split the way evenly by their order."}
       </p>
     </div>
   );

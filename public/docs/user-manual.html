@@ -421,15 +421,26 @@
       <ul class="plain">
         <li><strong>Assigned to you</strong> counts your open issues, and how many are overdue, due soon, <a href="#blocked">blocked</a>, or over the <a href="#settings-issues">time limit</a> for their priority.</li>
         <li><strong>New and closed issues</strong> is a chart of the last 8 weeks, for all projects you can see. Point at a week for its numbers, or select <strong>Show table</strong>. An issue you reopen no longer counts as closed.</li>
-        <li><strong>Overall progress</strong> shows how much of the work in unfinished projects is closed, in progress and not started. Issues in progress count partly, see <a href="#progress">How progress is worked out</a>.</li>
+        <li><strong>Overall progress</strong> shows how much of the work in unfinished projects is completed, in progress and not started. Issues in progress count partly, see <a href="#progress">How progress is worked out</a>.</li>
         <li><strong>Needs your attention</strong> lists your most urgent issues.</li>
         <li><strong>Your open issues by priority</strong> compares how many you have of each.</li>
         <li><strong>Projects in progress</strong> shows the same progress for each unfinished project. Projects with the most overdue issues come first. Drafts aren't included.</li>
       </ul>
 
       <h3 id="progress">How progress is worked out</h3>
-      <p>Each issue counts by its status. Not started is 0%, and closed is 100%, cancelled issues included. Statuses in progress split the way in between by their order in the project: with only In Progress it counts as 50%, and with In Progress, In Review and Testing they count as 25%, 50% and 75%. The project's progress is the average of its issues. In a progress bar the solid part is as long as the percentage, and the pale part is what's left of the issues in progress.</p>
-      <p>To change it, reorder the statuses under <strong>Issue workflow</strong>, when creating or editing a project or in its settings, or add and remove some. Each one shows its percentage.</p>
+      <p>Each issue has a percentage, and a project, milestone or cycle is at the average of its issues. Cancelled issues don't count. For one issue, the first of these that applies decides:</p>
+      <ol>
+        <li>Not started is 0%, and completed is 100%.</li>
+        <li>In progress, with a percentage of its own: that one. Set it with <strong>Progress</strong> in the issue's Properties panel.</li>
+        <li>In progress, with <a href="#subtasks">subtasks</a>: the average of those.</li>
+        <li>Otherwise, the percentage of its status.</li>
+      </ol>
+      <p>For example, with one issue completed, one in progress at 50%, one set to 80% and one not started, the project is at 58%. In a progress bar the solid part is as long as the percentage, and the pale part is what's left of the issues in progress.</p>
+      <p>An issue's own percentage stays while it moves between statuses in progress. It's dropped when the issue is closed or goes back to not started. Select <strong>Use automatic</strong> to drop it yourself.</p>
+
+      <h3>Changing what a status counts for</h3>
+      <p>Under <strong>Issue workflow</strong>, when creating or editing a project or in its settings, type a percentage from 0 to 99 for any status in progress. Leave it empty for automatic, shown in grey: automatic ones split the way evenly by their order, so In Progress, In Review and Testing are at 25%, 50% and 75%. They make room for one you set higher: with In Review at 80%, the others become 40% and 90%. One you set lower, such as Blocked at 10%, doesn't change the others.</p>
+      <p>This is for one project. What new projects start with is set under <a href="#statuses">Status presets</a>.</p>
 
       <h3>Going to the issues behind a number</h3>
       <p>Select any number, bar or part of a progress bar to open exactly those issues: for example one week's closed issues, your urgent ones, or what's overdue in a project. A colored line at the top says what you're looking at; select <strong>Show all issues</strong> there to see the rest. Selecting an issue opens it, and selecting a project's card opens the project.</p>
@@ -484,7 +495,7 @@
       <p>Turn on <strong>Create more</strong> to keep the dialog open and add several issues in a row.</p>
 
       <h3>Opening and changing an issue</h3>
-      <p>Select a card or row. Fields in the Properties panel, such as status, priority, assignees, due date, milestone and labels, save as soon as you change them.</p>
+      <p>Select a card or row. Fields in the Properties panel, such as status, progress, priority, assignees, due date, milestone and labels, save as soon as you change them. <a href="#progress">Progress</a> can be set while the issue is in progress; cards show it as a bar.</p>
       <div class="callout callout-warning">
         <p class="callout-label">Remember to save</p>
         <p>Changes to the title, description and attachments are saved only when you select <strong>Save changes</strong>. You're asked first if you close the issue without saving.</p>
@@ -572,18 +583,18 @@
       <p>Only you see your saved filters. To change one, select it, adjust the board and save it under the same name. <strong>Reset board</strong> goes back to all issues, and <strong>Delete</strong> removes a saved filter. You can keep up to 30.</p>
 
       <h3 id="export">Exporting issues</h3>
-      <p>Open <strong>Export</strong> and choose Excel, CSV or Print / PDF. To get a PDF, choose <strong>Save as PDF</strong> as the printer. The file has the issues listed at that moment, in the same order, so search and filter first to leave some out. It holds each issue's ID, title, project, team, status, priority, assignees, labels, milestone, parent, blockers, due date, creation date and number of comments. Descriptions, comments and attachments aren't included.</p>
+      <p>Open <strong>Export</strong> and choose Excel, CSV or Print / PDF. To get a PDF, choose <strong>Save as PDF</strong> as the printer. The file has the issues listed at that moment, in the same order, so search and filter first to leave some out. It holds each issue's ID, title, project, team, status, progress, priority, assignees, labels, milestone, parent, blockers, due date, creation date and number of comments. Descriptions, comments and attachments aren't included.</p>
       <p>An exported file is a copy: it no longer follows permissions or later changes, so take care where you share it.</p>
 
       <h3>Changing several issues at once</h3>
       <ol>
         <li>Select <strong>Select</strong> in the toolbar, then tick the issues, or use <strong>Select all</strong> in the bar at the bottom. Faded issues are ones you can't edit.</li>
-        <li>Choose a status, priority, assignee, label or due date in that bar, or a milestone on a project's board. It's saved right away for every ticked issue.</li>
+        <li>Choose a status, priority, progress, assignee, label or due date in that bar, or a milestone on a project's board. It's saved right away for every ticked issue.</li>
         <li>The issues stay ticked, so you can change something else. Select <strong>Done</strong> when you've finished.</li>
       </ol>
       <p>Assignees and labels are added or removed one at a time; the others on each issue stay. Issues hidden by a filter are left alone, even if you ticked them earlier. You can change up to 100 issues at once.</p>
       <p>If some issues can't be changed, the rest still are, and a message tells you which and why. With issues from several projects, you can only choose statuses that all those projects have.</p>
-      <p>Everyone concerned gets an Inbox entry for each issue, but only one chat message for each project.</p>
+      <p>Everyone concerned gets an Inbox entry for each issue, but only one chat message for each project. A change of progress alone is never sent to chat.</p>
     </section>
 
     <section id="projects">
@@ -603,7 +614,7 @@
             <tr><td class="fname">Lead</td><td>Required. May be someone other than the person creating the project.</td></tr>
             <tr><td class="fname">Members, Priority</td><td>Optional.</td></tr>
             <tr><td class="fname">Start and target date</td><td>Optional. They place the project on the roadmap.</td></tr>
-            <tr><td class="fname">Issue workflow</td><td>The statuses this project's issues can have, in order. The starred one is given to new issues. Drag a status or use its arrows to move it; each one shows how much it counts in the <a href="#progress">progress</a>.</td></tr>
+            <tr><td class="fname">Issue workflow</td><td>The statuses this project's issues can have, in order. The starred one is given to new issues. Drag a status or use its arrows to move it; type a percentage to choose how much one in progress counts in the <a href="#progress">progress</a>.</td></tr>
             <tr><td class="fname">Milestones</td><td>Optional stages of the project, with a name and description. See <a href="#milestones">Milestones</a>.</td></tr>
           </tbody>
         </table>
@@ -730,7 +741,7 @@
       <p>Everyone can view Settings, Projects, <strong>Statuses</strong>. Admins can change what's there.</p>
       <ul class="plain">
         <li><strong>Project workflows:</strong> the issue statuses of one project, in board order. Removing one that's in use moves its issues to a status you choose.</li>
-        <li><strong>Status presets:</strong> the issue statuses projects can pick from. Editing one changes it in every project that uses it.</li>
+        <li><strong>Status presets:</strong> the issue statuses projects can pick from. Editing one changes it in every project that uses it, except for its percentage: that is for projects that add the status later.</li>
         <li><strong>Project lifecycle:</strong> the statuses projects themselves move through. The starred one is given to new projects.</li>
       </ul>
       <p>A status in the completed or canceled category counts as finished in cycles, reports and due dates.</p>
