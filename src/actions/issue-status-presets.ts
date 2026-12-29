@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
 import { authorize } from "@/lib/auth";
-import { isHexColor, isProjectStatusCategory } from "@/lib/project-status";
+import { isHexColor, isProgress, isProjectStatusCategory, MAX_PROGRESS } from "@/lib/project-status";
 import { UserError, reportErrors } from "@/lib/action-result";
 
 // The workspace issue-status preset library and adding presets to a project's
@@ -16,6 +16,12 @@ interface PresetInput {
   name: string;
   color: string;
   category: string;
+  // For a status in progress: what projects start with, 0 to 99, or null for automatic.
+  progress?: number | null;
+}
+
+function assertProgress(progress: number | null) {
+  if (progress !== null && !isProgress(progress)) throw new UserError(`Progress goes from 0 to ${MAX_PROGRESS}%`);
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -26,7 +32,9 @@ function validate(input: PresetInput) {
   if (name.length > 40) throw new UserError("Status name must be 40 characters or fewer");
   if (!isHexColor(input.color)) throw new UserError("Pick a valid color");
   if (!isProjectStatusCategory(input.category)) throw new UserError("Pick a valid category");
-  return { name, color: input.color.toLowerCase(), category: input.category };
+  const progress = input.category === "started" ? (input.progress ?? null) : null;
+  assertProgress(progress);
+  return { shared: { name, color: input.color.toLowerCase(), category: input.category }, progress };
 }
 
 async function assertPresetNameFree(name: string, exceptId?: string) {
@@ -41,19 +49,20 @@ function revalidate() {
 
 export const createIssueStatusPreset = reportErrors(async function (input: PresetInput) {
   await authorize({ action: "issue_status.create" });
-  const data = validate(input);
-  await assertPresetNameFree(data.name);
+  const { shared, progress } = validate(input);
+  await assertPresetNameFree(shared.name);
   const last = await prisma.issueStatusPreset.findFirst({ orderBy: { position: "desc" }, select: { position: true } });
-  const preset = await prisma.issueStatusPreset.create({ data: { ...data, position: (last?.position ?? -1) + 1 } });
+  const preset = await prisma.issueStatusPreset.create({ data: { ...shared, progress, position: (last?.position ?? -1) + 1 } });
   revalidate();
   return preset;
 });
 
 // Edits carry over to every project using the preset; a rename also renames
-// the status on those projects' issues.
+// the status on those projects' issues. The percentage doesn't: projects keep
+// theirs, so a change here never moves the progress of running work.
 export const updateIssueStatusPreset = reportErrors(async function (id: string, input: PresetInput) {
   await authorize({ action: "issue_status.update" });
-  const data = validate(input);
+  const { shared: data, progress } = validate(input);
   const before = await prisma.issueStatusPreset.findUnique({ where: { id }, include: { statuses: true } });
   if (!before) throw new UserError("Status not found");
   await assertPresetNameFree(data.name, id);
@@ -72,7 +81,7 @@ export const updateIssueStatusPreset = reportErrors(async function (id: string, 
   }
 
   await prisma.$transaction(async (tx) => {
-    await tx.issueStatusPreset.update({ where: { id }, data });
+    await tx.issueStatusPreset.update({ where: { id }, data: { ...data, progress } });
     for (const status of before.statuses) {
       await tx.issueStatus.update({ where: { id: status.id }, data });
       if (renamed) {
@@ -142,8 +151,21 @@ export const addIssueStatusPresetToProject = reportErrors(async function (projec
       category: preset.category,
       position: Math.max(-1, ...existing.map((s) => s.position)) + 1,
       isDefault: existing.length === 0,
+      progress: preset.progress,
     },
   });
   revalidate();
-  return { id: status.id };
+  return { id: status.id, progress: status.progress };
+});
+
+// How far along issues in a status of this project are, or null for automatic.
+export const setIssueStatusProgress = reportErrors(async function (projectId: string, statusId: string, progress: number | null) {
+  await authorize({ action: "issue_status.update" });
+  await authorize({ action: "project.read", projectId });
+  assertProgress(progress);
+  const status = await prisma.issueStatus.findFirst({ where: { id: statusId, projectId }, select: { category: true } });
+  if (!status) throw new UserError("Status not found");
+  if (status.category !== "started") throw new UserError("Only statuses in progress have a percentage to set");
+  await prisma.issueStatus.update({ where: { id: statusId }, data: { progress } });
+  revalidate();
 });

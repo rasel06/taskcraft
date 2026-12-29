@@ -10,6 +10,8 @@ export interface BulkChange {
   dueDate?: string | null;
   // Of the project all the issues are in, or null to remove it
   milestoneId?: string | null;
+  // 0 to 99, or null for automatic
+  progress?: number | null;
   addAssigneeId?: string;
   removeAssigneeId?: string;
   addLabel?: string;

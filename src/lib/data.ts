@@ -8,11 +8,14 @@ import {
   DEFAULT_PROJECT_STATUSES,
   isClosedCategory,
   isProjectStatusCategory,
-  issueShares,
-  percentOf,
+  issueStanding,
+  issueStandings,
+  percentDone,
+  progressOf,
+  statusLookup,
   type IssueStatusDef,
   type IssueStatusPresetDef,
-  type ProjectStatusCategory,
+  type IssueStanding,
   type ProjectStatusDef,
 } from "@/lib/project-status";
 import type { TeamWithProjects, UserLite, ProjectOverview, ProjectSetup, CycleOverview, CycleStatus } from "@/lib/types";
@@ -37,6 +40,7 @@ type RawIssue = {
   id: string;
   title: string;
   status: string;
+  progress: number | null;
   priority: string;
   labels: string;
   attachments: string;
@@ -57,42 +61,45 @@ type RawIssue = {
 async function toIssueViews(issues: RawIssue[], user: AuthUser): Promise<IssueView[]> {
   const ids = issues.map((i) => i.id);
   const [subtasks, blocks] = await Promise.all([
-    prisma.issue.findMany({ where: { parentId: { in: ids } }, select: { parentId: true, projectId: true, status: true } }),
+    prisma.issue.findMany({ where: { parentId: { in: ids } }, select: { parentId: true, projectId: true, status: true, progress: true } }),
     prisma.issueBlock.findMany({
       where: { blockedId: { in: ids } },
       orderBy: { blockerId: "asc" },
       select: { blockedId: true, blocker: { select: { id: true, projectId: true, status: true } } },
     }),
   ]);
-  const [editable, isClosed, limits] = await Promise.all([
+  const [editable, statusOf, limits] = await Promise.all([
     prisma.issue.findMany({
       where: { id: { in: ids }, AND: issueWhere(user, "issue.update") },
       select: { id: true },
     }),
-    getClosedIssueStatusLookup([...issues, ...blocks.map((b) => b.blocker)].map((i) => i.projectId)),
+    getIssueStatusLookup([...issues, ...blocks.map((b) => b.blocker)].map((i) => i.projectId)),
     getResponseLimits(),
   ]);
+  const isClosed = (projectId: string, status: string) => isClosedCategory(statusOf(projectId, status)?.category ?? "");
   const editableIds = new Set(editable.map((i) => i.id));
   const quiet = await getQuietIssues(
     issues.filter((i) => limits[i.priority] && !isClosed(i.projectId, i.status)),
     limits,
   );
-  const progress = new Map<string, { done: number; total: number }>();
-  for (const s of subtasks) {
-    const { done, total } = progress.get(s.parentId!) ?? { done: 0, total: 0 };
-    progress.set(s.parentId!, { done: done + (isClosed(s.projectId, s.status) ? 1 : 0), total: total + 1 });
-  }
+  const subtasksOf = new Map<string, typeof subtasks>();
+  for (const s of subtasks) subtasksOf.set(s.parentId!, [...(subtasksOf.get(s.parentId!) ?? []), s]);
   const openBlockers = new Map<string, string[]>();
   for (const { blockedId, blocker } of blocks) {
     if (!isClosed(blocker.projectId, blocker.status)) openBlockers.set(blockedId, [...(openBlockers.get(blockedId) ?? []), blocker.id]);
   }
-  return issues.map((i) => ({
-    ...toIssueView(i, editableIds.has(i.id), user?.id),
-    subtasks: progress.get(i.id) ?? null,
-    blockedBy: isClosed(i.projectId, i.status) ? [] : (openBlockers.get(i.id) ?? []),
-    closed: isClosed(i.projectId, i.status),
-    quiet: quiet.get(i.id) ?? null,
-  }));
+  return issues.map((i) => {
+    const subtasks = subtasksOf.get(i.id) ?? [];
+    const closed = isClosed(i.projectId, i.status);
+    return {
+      ...toIssueView(i, editableIds.has(i.id), user?.id),
+      ...issueStanding(i, (status) => statusOf(i.projectId, status), subtasks),
+      subtasks: subtasks.length > 0 ? { done: subtasks.filter((s) => isClosed(s.projectId, s.status)).length, total: subtasks.length } : null,
+      blockedBy: closed ? [] : (openBlockers.get(i.id) ?? []),
+      closed,
+      quiet: quiet.get(i.id) ?? null,
+    };
+  });
 }
 
 export async function getResponseLimits(): Promise<Record<string, number>> {
@@ -144,7 +151,7 @@ export async function getLabelUsage(): Promise<Record<string, number>> {
   return Object.fromEntries(rows.map((r) => [r.name, r.count]));
 }
 
-function toIssueView(issue: RawIssue, canEdit: boolean, currentUserId?: string): Omit<IssueView, "closed" | "quiet" | "subtasks" | "blockedBy"> {
+function toIssueView(issue: RawIssue, canEdit: boolean, currentUserId?: string): Omit<IssueView, "category" | "share" | "closed" | "quiet" | "subtasks" | "blockedBy"> {
   const latestComment = issue.comments[0];
   const lastViewedAt = (issue.lastViews || undefined)?.[0]?.viewedAt ?? null;
   const hasNewDiscussion =
@@ -156,6 +163,7 @@ function toIssueView(issue: RawIssue, canEdit: boolean, currentUserId?: string):
     id: issue.id,
     title: issue.title,
     status: issue.status,
+    ownProgress: issue.progress,
     priority: issue.priority,
     labels: issue.labels,
     createdAt: issue.createdAt.toISOString(),
@@ -337,6 +345,7 @@ export async function getProjectSetups(user: AuthUser, projectIds: string[]): Pr
             presetId: s.presetId,
             name: s.name,
             isDefault: s.isDefault,
+            progress: s.progress,
             issues: usage.find((u) => u.projectId === p.id && u.status === s.name)?._count._all ?? 0,
           })),
         milestones: p.milestones.map(({ _count, ...m }) => ({ ...m, issues: _count.issues })),
@@ -414,9 +423,14 @@ export async function getTeamCycles(teamId: string, user: AuthUser): Promise<Cyc
   const cycles = await prisma.cycle.findMany({
     where: { teamId },
     orderBy: { startDate: "desc" },
-    include: { issues: { where: { project: projectWhere(user, "project.read") }, select: { status: true, projectId: true } } },
+    include: {
+      issues: {
+        where: { project: projectWhere(user, "project.read") },
+        select: { status: true, progress: true, projectId: true, subtasks: { select: { status: true, progress: true } } },
+      },
+    },
   });
-  const isClosed = await getClosedIssueStatusLookup(cycles.flatMap((c) => c.issues.map((i) => i.projectId)));
+  const statusOf = await getIssueStatusLookup(cycles.flatMap((c) => c.issues.map((i) => i.projectId)));
   return cycles.map((c) => ({
     id: c.id,
     teamId: c.teamId,
@@ -426,7 +440,7 @@ export async function getTeamCycles(teamId: string, user: AuthUser): Promise<Cyc
     targetDate: c.targetDate.toISOString(),
     status: cycleStatus(c.startDate, c.targetDate),
     issueCount: c.issues.length,
-    completedCount: c.issues.filter((i) => isClosed(i.projectId, i.status)).length,
+    progressPct: percentDone(progressOf(c.issues.map((i) => issueStanding(i, (status) => statusOf(i.projectId, status), i.subtasks)))),
   }));
 }
 
@@ -476,7 +490,7 @@ export interface ProjectStatusReportRow {
   progressPct: number;
 }
 
-// Backs both report views: project progress (see issueShares())
+// Backs both report views: project progress (see issueStanding())
 // and the project-by-status breakdown table.
 export async function getProjectsStatusReport(user: AuthUser): Promise<ProjectStatusReportRow[]> {
   const projects = await prisma.project.findMany({
@@ -485,7 +499,7 @@ export async function getProjectsStatusReport(user: AuthUser): Promise<ProjectSt
     include: {
       team: { select: { id: true, name: true, identifier: true } },
       lead: { select: { id: true, name: true, avatarUrl: true } },
-      issues: { select: { status: true } },
+      issues: { select: { id: true, parentId: true, status: true, progress: true } },
     },
   });
 
@@ -493,11 +507,9 @@ export async function getProjectsStatusReport(user: AuthUser): Promise<ProjectSt
 
   return projects.map((p) => {
     const workflow = statusesByProject[p.id] ?? [];
-    const shares = issueShares(workflow);
     const counts: Record<string, number> = {};
     for (const s of workflow) counts[s.name] = 0;
     for (const i of p.issues) counts[i.status] = (counts[i.status] ?? 0) + 1;
-    const total = p.issues.length;
     return {
       id: p.id,
       name: p.name,
@@ -508,9 +520,9 @@ export async function getProjectsStatusReport(user: AuthUser): Promise<ProjectSt
       lead: p.lead,
       startDate: p.startDate?.toISOString() ?? null,
       targetDate: p.targetDate?.toISOString() ?? null,
-      total,
+      total: p.issues.length,
       counts,
-      progressPct: percentOf(p.issues.reduce((sum, i) => sum + (shares.get(i.status) ?? 0), 0), total),
+      progressPct: percentDone(progressOf(issueStandings(p.issues, statusLookup(workflow)))),
     };
   });
 }
@@ -586,7 +598,7 @@ export async function getProjectStatusUsage(): Promise<Record<string, number>> {
   return Object.fromEntries(groups.map((g) => [g.status, g._count._all]));
 }
 
-function toStatusDef(r: { id: string; name: string; color: string; category: string; position: number; isDefault: boolean }) {
+function toStatusDef(r: { id: string; name: string; color: string; category: string; position: number; isDefault: boolean; progress: number | null }) {
   return {
     id: r.id,
     name: r.name,
@@ -594,6 +606,7 @@ function toStatusDef(r: { id: string; name: string; color: string; category: str
     category: isProjectStatusCategory(r.category) ? r.category : ("planned" as const),
     position: r.position,
     isDefault: r.isDefault,
+    progress: r.progress,
   };
 }
 
@@ -616,6 +629,7 @@ export async function getIssueStatusPresets(): Promise<IssueStatusPresetDef[]> {
     category: isProjectStatusCategory(r.category) ? r.category : "planned",
     position: r.position,
     preselected: r.preselected,
+    progress: r.progress,
   }));
 }
 
@@ -658,6 +672,7 @@ export function workflowRowsFromPresets(projectId: string, presets: IssueStatusP
     category: p.category,
     position,
     isDefault: p.id === defaultId,
+    progress: p.progress,
   }));
 }
 
@@ -684,19 +699,14 @@ export async function getIssueStatusUsage(projectId: string): Promise<Record<str
 }
 
 // What an issue's status means in its own project's workflow: its category, and
-// how far along the issue is, from 0 to 1. Undefined when the workflow doesn't
-// have that status.
+// how far along issues in it are, from 0 to 1. Undefined when the workflow doesn't
+// have that status. issueStanding() says how far a particular issue is.
 export async function getIssueStatusLookup(
   projectIds: string[],
-): Promise<(projectId: string, status: string) => { category: ProjectStatusCategory; share: number } | undefined> {
+): Promise<(projectId: string, status: string) => IssueStanding | undefined> {
   const byProject = await getIssueStatusesByProject(Array.from(new Set(projectIds)));
-  const statuses = new Map(
-    Object.entries(byProject).flatMap(([projectId, workflow]) => {
-      const shares = issueShares(workflow);
-      return workflow.map((s) => [`${projectId}\u0000${s.name}`, { category: s.category, share: shares.get(s.name) ?? 0 }] as const);
-    }),
-  );
-  return (projectId, status) => statuses.get(`${projectId}\u0000${status}`);
+  const lookups = new Map(Object.entries(byProject).map(([projectId, workflow]) => [projectId, statusLookup(workflow)]));
+  return (projectId, status) => lookups.get(projectId)?.(status);
 }
 
 // Whether an issue's status counts as closed (completed or canceled category)

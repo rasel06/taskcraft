@@ -6,10 +6,10 @@ import { Plus, Pencil, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useMilestoneFilter } from "@/components/board/milestone-filter";
-import { percentDone, ProgressBar } from "@/components/dashboard/progress-bar";
+import { ProgressBar } from "@/components/dashboard/progress-bar";
 import { addMilestone, updateMilestone, deleteMilestone } from "@/actions/milestones";
 import { callAction } from "@/lib/action-result";
-import type { Progress } from "@/lib/project-status";
+import { percentDone, type Progress } from "@/lib/project-status";
 import { cn } from "@/lib/utils";
 
 interface Milestone {
@@ -81,7 +81,7 @@ export function MilestonesPanel({
   }
 
   async function remove(m: Milestone) {
-    const count = m.progress.total;
+    const count = m.progress.total + m.progress.cancelled;
     if (count > 0 && !window.confirm(`Delete “${m.name}”? Its ${count === 1 ? "issue stays" : `${count} issues stay`}, without a milestone.`)) return;
     try {
       await callAction(deleteMilestone(m.id));
@@ -130,13 +130,13 @@ export function MilestonesPanel({
                     <ProgressBar progress={m.progress} className="h-1.5 w-full" />
                     <span className="flex w-full justify-between gap-2 text-xs text-muted-foreground">
                       <span>
-                        {m.progress.done} of {m.progress.total} closed
+                        {m.progress.done} of {m.progress.total} completed
                       </span>
                       <span className="font-medium tabular-nums text-foreground">{percentDone(m.progress)}%</span>
                     </span>
                   </>
                 ) : (
-                  <span className="text-xs text-muted-foreground">No issues yet</span>
+                  <span className="text-xs text-muted-foreground">{m.progress.cancelled > 0 ? "Only cancelled issues" : "No issues yet"}</span>
                 )}
               </button>
               {canUpdate && (

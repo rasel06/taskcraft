@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { isAllowed } from "@/lib/policy";
-import { getTeamIssues, getCycleIssues, getClosedIssueStatusLookup } from "@/lib/data";
+import { getTeamIssues, getCycleIssues } from "@/lib/data";
+import { percentDone, progressOf } from "@/lib/project-status";
 import { AccessDenied } from "@/components/shared/access-denied";
 import { Board } from "@/components/board/board";
 import { CycleFormDialog } from "@/components/team/cycle-form-dialog";
@@ -54,14 +55,10 @@ export default async function CycleDetailPage({
     isAllowed(user, { action: "cycle.update", cycleId }),
     isAllowed(user, { action: "cycle.delete", cycleId }),
   ]);
-  const isClosed = await getClosedIssueStatusLookup(cycleIssues.map((i) => i.projectId));
-  const closedCount = cycleIssues.filter((i) => isClosed(i.projectId, i.status)).length;
   const availableIssues = teamIssues.filter((i) => i.cycleId !== cycleId && (canUpdate || i.canEdit));
   const status = cycleStatus(cycle.startDate, cycle.targetDate);
   const label = cycle.name?.trim() || `Cycle ${cycle.number}`;
-  const pct = cycleIssues.length
-    ? Math.round((closedCount / cycleIssues.length) * 100)
-    : 0;
+  const pct = percentDone(progressOf(cycleIssues));
 
   const overview = {
     id: cycle.id,
@@ -72,7 +69,7 @@ export default async function CycleDetailPage({
     targetDate: cycle.targetDate.toISOString(),
     status,
     issueCount: cycleIssues.length,
-    completedCount: closedCount,
+    progressPct: pct,
   };
 
   return (

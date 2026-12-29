@@ -3,7 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Ban, CalendarClock, CircleCheck, CircleDot, Gauge, Hourglass, TriangleAlert } from "lucide-react";
 import { DashboardGrid, type DashboardCards } from "@/components/dashboard/dashboard-grid";
-import { PROGRESS_PARTS, ProgressBar, partCount, percentDone } from "@/components/dashboard/progress-bar";
+import { PROGRESS_PARTS, ProgressBar, partCount } from "@/components/dashboard/progress-bar";
+import { percentDone } from "@/lib/project-status";
 import { WeeklyChart } from "@/components/dashboard/weekly-chart";
 import { DueBadge } from "@/components/issue/due-date";
 import { BlockedBadge } from "@/components/issue/link-badges";
@@ -171,7 +172,7 @@ function OverallProgress({ progress }: { progress: Dashboard["progress"] }) {
       <p className="flex flex-wrap items-baseline gap-x-2">
         <span className="text-5xl font-semibold tracking-tight text-foreground">{percentDone(progress)}%</span>
         <span className="text-xs text-muted-foreground">
-          {progress.done} of {progress.total} closed
+          {progress.done} of {progress.total} completed
         </span>
       </p>
       <ProgressBar progress={progress} className="h-3" href={(part) => `/views?show=${part}`} />
@@ -186,6 +187,11 @@ function OverallProgress({ progress }: { progress: Dashboard["progress"] }) {
           </li>
         ))}
       </ul>
+      {progress.cancelled > 0 && (
+        <CountLink count={progress.cancelled} href="/views?show=cancelled" className="-mx-2 w-fit rounded-lg px-2 py-1 text-xs text-muted-foreground">
+          {progress.cancelled} cancelled, not counted
+        </CountLink>
+      )}
     </>
   );
 }
@@ -229,13 +235,18 @@ function ProjectCard({ project: p }: { project: DashboardProject }) {
       <ProgressBar progress={p} />
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span>{p.status}</span>
-        {p.total === 0 && <span>No issues</span>}
+        {p.total === 0 && p.cancelled === 0 && <span>No issues</span>}
         {p.total > 0 &&
           PROGRESS_PARTS.map((part) => (
             <CountLink key={part.key} count={partCount(p, part.key)} href={issues(part.key)} linkClass={IN_CARD}>
               {partCount(p, part.key)} {part.label.toLowerCase()}
             </CountLink>
           ))}
+        {p.cancelled > 0 && (
+          <CountLink count={p.cancelled} href={issues("cancelled")} linkClass={IN_CARD}>
+            {p.cancelled} cancelled
+          </CountLink>
+        )}
         {p.overdue > 0 && (
           <Link href={issues("overdue")} className={cn(IN_CARD, "flex items-center gap-1")}>
             <TriangleAlert className="h-3 w-3 text-red-600 dark:text-red-400" /> {p.overdue} overdue

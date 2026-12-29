@@ -8,6 +8,7 @@ import {
   CirclePlus,
   Clock,
   Flag,
+  Gauge,
   GitCommitVertical,
   Hourglass,
   ListTree,
@@ -205,6 +206,7 @@ const NODE_STYLE: Record<string, { icon: React.ComponentType<{ className?: strin
   parentId: { icon: ListTree, ring: "bg-muted text-muted-foreground ring-border" },
   subtask_added: { icon: ListTree, ring: "bg-emerald-50 text-emerald-600 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-400 dark:ring-emerald-900" },
   subtask_removed: { icon: ListTree, ring: "bg-muted text-muted-foreground ring-border" },
+  progress: { icon: Gauge, ring: "bg-sky-50 text-sky-600 ring-sky-200 dark:bg-sky-950/60 dark:text-sky-400 dark:ring-sky-900" },
   blockedBy: { icon: Ban, ring: "bg-red-50 text-red-600 ring-red-200 dark:bg-red-950/60 dark:text-red-400 dark:ring-red-900" },
   title: { icon: Pencil, ring: "bg-muted text-muted-foreground ring-border" },
   description: { icon: Pencil, ring: "bg-muted text-muted-foreground ring-border" },
@@ -353,6 +355,15 @@ function EventBody({
         </div>
       );
     }
+    case "progress":
+      return (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span>set progress to</span>
+          <span className="rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-xs font-medium text-foreground">
+            {formatActivityValue(event.field, event.toValue, resolve)}
+          </span>
+        </div>
+      );
     case "subtask_added":
     case "subtask_removed":
       return (

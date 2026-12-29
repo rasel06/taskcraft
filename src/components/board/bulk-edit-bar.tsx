@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { CircleDot, Flag, Milestone, Minus, Plus, Tag, UserRound, X } from "lucide-react";
+import { CircleDot, Flag, Gauge, Milestone, Minus, Plus, Tag, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { getBulkAssignees, updateIssues } from "@/actions/issues";
 import { DueDatePicker } from "@/components/issue/due-date";
@@ -134,6 +134,21 @@ export function BulkEditBar({
           ]}
         />
       )}
+      <Picker
+        label="Progress"
+        icon={<Gauge />}
+        disabled={disabled}
+        groups={[
+          {
+            options: [null, 0, 10, 20, 30, 40, 50, 60, 70, 80, 90].map((p) => ({
+              key: String(p),
+              name: p === null ? "Automatic" : `${p}%`,
+              icon: <Gauge />,
+              pick: () => apply({ progress: p }),
+            })),
+          },
+        ]}
+      />
       <Picker
         label="Assignee"
         icon={<UserRound />}

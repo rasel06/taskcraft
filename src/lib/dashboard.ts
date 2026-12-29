@@ -4,7 +4,7 @@ import { addDays, dueState, formatDay, fromDay, isDay, toDay, today } from "@/li
 import type { IssueView } from "@/lib/issue-view";
 import { projectWhere, type PolicyUser } from "@/lib/policy";
 import { prisma } from "@/lib/prisma";
-import { isClosedCategory } from "@/lib/project-status";
+import { isClosedCategory, issueStandings, progressOf, type Progress } from "@/lib/project-status";
 
 // What the Dashboard shows. Everything is worked out from issues when the page
 // opens; nothing is stored.
@@ -13,7 +13,7 @@ export const MAX_ATTENTION = 10;
 export const MAX_PROJECTS = 10;
 export const WEEKS = 8;
 
-export interface DashboardProject {
+export interface DashboardProject extends Progress {
   id: string;
   name: string;
   teamIdentifier: string;
@@ -21,13 +21,6 @@ export interface DashboardProject {
   targetDate: string | null;
   // The target date has passed.
   late: boolean;
-  total: number;
-  done: number;
-  // Open, in a status that counts as in progress.
-  started: number;
-  // What the started issues add to the progress, in whole issues: two that are
-  // halfway count as 1. See issueShares().
-  partial: number;
   overdue: number;
   blocked: number;
 }
@@ -51,7 +44,7 @@ export interface Dashboard {
   projects: DashboardProject[];
   projectTotal: number;
   // Issues of all running projects together, not only the listed ones.
-  progress: { total: number; done: number; started: number; partial: number };
+  progress: Progress;
   // Oldest first; the last one is the current week.
   weeks: DashboardWeek[];
 }
@@ -60,7 +53,7 @@ const DUE_RANK = { overdue: 0, soon: 1, later: 2, none: 2 };
 
 export async function getDashboard(user: NonNullable<PolicyUser>): Promise<Dashboard> {
   const [assigned, projects, weeks] = await Promise.all([getAssignedIssues(user), getRunningProjects(user), getWeeks(user)]);
-  const sum = (key: "total" | "done" | "started" | "partial") => projects.reduce((n, p) => n + p[key], 0);
+  const sum = (key: keyof Progress) => projects.reduce((n, p) => n + p[key], 0);
   const open = assigned.filter((i) => !i.closed);
   const attention = open
     .filter(needsAttention)
@@ -84,7 +77,7 @@ export async function getDashboard(user: NonNullable<PolicyUser>): Promise<Dashb
     priorities: [...PRIORITIES].reverse().map((priority) => ({ priority, count: open.filter((i) => i.priority === priority).length })),
     projects: projects.slice(0, MAX_PROJECTS),
     projectTotal: projects.length,
-    progress: { total: sum("total"), done: sum("done"), started: sum("started"), partial: sum("partial") },
+    progress: { total: sum("total"), done: sum("done"), started: sum("started"), partial: sum("partial"), cancelled: sum("cancelled") },
     weeks,
   };
 }
@@ -93,7 +86,7 @@ export async function getDashboard(user: NonNullable<PolicyUser>): Promise<Dashb
 export const needsAttention = (issue: IssueView) =>
   !issue.closed && (["overdue", "soon"].includes(dueState(issue)) || issue.blockedBy.length > 0 || !!issue.quiet);
 
-type Part = "done" | "started" | "waiting";
+const PART = { backlog: "waiting", planned: "waiting", started: "started", completed: "done", canceled: "cancelled" } as const;
 
 // Published projects the person can see that aren't completed or cancelled,
 // with what the Dashboard needs to know about each issue.
@@ -109,30 +102,30 @@ async function getRunning(user: PolicyUser, projectId?: string) {
       targetDate: true,
       team: { select: { identifier: true } },
       issues: {
-        select: { id: true, status: true, dueDate: true, blockedBy: { select: { blocker: { select: { projectId: true, status: true } } } } },
+        select: { id: true, parentId: true, status: true, progress: true, dueDate: true, blockedBy: { select: { blocker: { select: { projectId: true, status: true } } } } },
       },
     },
   });
   const statusOf = await getIssueStatusLookup(
     rows.flatMap((p) => [p.id, ...p.issues.flatMap((i) => i.blockedBy.map((b) => b.blocker.projectId))]),
   );
-  const partOf = (projectId: string, status: string): Part => {
-    const category = statusOf(projectId, status)?.category ?? "";
-    return isClosedCategory(category) ? "done" : category === "started" ? "started" : "waiting";
-  };
-  return rows.map((p) => ({
-    ...p,
-    issues: p.issues.map((i) => {
-      const part = partOf(p.id, i.status);
-      return {
-        id: i.id,
-        part,
-        share: statusOf(p.id, i.status)?.share ?? 0,
-        overdue: dueState({ dueDate: toDay(i.dueDate), closed: part === "done" }) === "overdue",
-        blocked: part !== "done" && i.blockedBy.some(({ blocker }) => partOf(blocker.projectId, blocker.status) !== "done"),
-      };
-    }),
-  }));
+  const isClosed = (projectId: string, status: string) => isClosedCategory(statusOf(projectId, status)?.category ?? "");
+  return rows.map((p) => {
+    const standings = issueStandings(p.issues, (status) => statusOf(p.id, status));
+    return {
+      ...p,
+      progress: progressOf(standings),
+      issues: p.issues.map((i, n) => {
+        const closed = isClosed(p.id, i.status);
+        return {
+          id: i.id,
+          part: PART[standings[n].category],
+          overdue: dueState({ dueDate: toDay(i.dueDate), closed }) === "overdue",
+          blocked: !closed && i.blockedBy.some(({ blocker }) => !isClosed(blocker.projectId, blocker.status)),
+        };
+      }),
+    };
+  });
 }
 
 // Those with the most overdue issues first.
@@ -148,10 +141,7 @@ async function getRunningProjects(user: PolicyUser): Promise<DashboardProject[]>
         status: p.status,
         targetDate,
         late: dueState({ dueDate: targetDate, closed: false }) === "overdue",
-        total: p.issues.length,
-        done: p.issues.filter((i) => i.part === "done").length,
-        started: p.issues.filter((i) => i.part === "started").length,
-        partial: p.issues.reduce((sum, i) => sum + (i.part === "started" ? i.share : 0), 0),
+        ...p.progress,
         overdue: p.issues.filter((i) => i.overdue).length,
         blocked: p.issues.filter((i) => i.blocked).length,
       };
@@ -203,7 +193,7 @@ async function getWeeks(user: PolicyUser): Promise<DashboardWeek[]> {
 }
 
 // What the Dashboard's numbers about projects link to: /views with one of these.
-const SHOW = { done: "Closed", started: "In progress", waiting: "Not started", overdue: "Overdue", blocked: "Blocked" } as const;
+const SHOW = { done: "Completed", started: "In progress", waiting: "Not started", cancelled: "Cancelled", overdue: "Overdue", blocked: "Blocked" } as const;
 
 export interface IssueScope {
   label: string;

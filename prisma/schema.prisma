@@ -269,6 +269,9 @@ model IssueStatusPreset {
   position    Int           @default(0)
   // Ticked by default when choosing the workflow for a new project.
   preselected Boolean       @default(false)
+  // For statuses in progress: the percentage a project starts with when it adds
+  // this one. Null for automatic.
+  progress    Int?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
@@ -288,6 +291,9 @@ model IssueStatus {
   category  String   @default("planned")
   position  Int      @default(0)
   isDefault Boolean  @default(false)
+  // For statuses in progress: how far along an issue in it is, 0 to 99 percent.
+  // Null for automatic (issueShares() in src/lib/project-status.ts).
+  progress  Int?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -342,6 +348,9 @@ model Issue {
   description  String?
   status       String     @default("Backlog")
   priority     String     @default("No priority")
+  // Its own percentage, 0 to 99, set by hand. Only counts while the status is
+  // one in progress. Null for automatic (issueShare() in src/lib/project-status.ts).
+  progress     Int?
   labels       String     @default("")
   attachments  String     @default("")
   // A calendar day, without a time or timezone.

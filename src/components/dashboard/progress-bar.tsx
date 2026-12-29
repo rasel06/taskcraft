@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { percentOf, type Progress } from "@/lib/project-status";
+import type { Progress } from "@/lib/project-status";
 import { cn } from "@/lib/utils";
 
 export const PROGRESS_PARTS = [
-  { key: "done", label: "Closed", color: "bg-chart-closed" },
+  { key: "done", label: "Completed", color: "bg-chart-closed" },
   { key: "started", label: "In progress", color: "bg-chart-started" },
   { key: "waiting", label: "Not started", color: "bg-input" },
 ] as const;
@@ -13,9 +13,7 @@ type PartKey = (typeof PROGRESS_PARTS)[number]["key"];
 export const partCount = (p: Progress, key: PartKey) =>
   key === "waiting" ? p.total - p.done - p.started : p[key];
 
-export const percentDone = (p: Progress) => percentOf(p.done + p.partial, p.total);
-
-// The solid part is as long as the percentage: closed issues, then what the ones
+// The solid part is as long as the percentage: completed issues, then what the ones
 // in progress count for. The rest of those is pale.
 // The numbers, and with `href` the links too, must be written next to it: the
 // bar itself is only for the eye and the mouse.

@@ -26,7 +26,7 @@ import { PriorityIcon } from "@/components/shared/priority-icon";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { createProject, updateProject, addProjectMember, removeProjectMember } from "@/actions/projects";
 import { addMilestone, deleteMilestone, updateMilestone } from "@/actions/milestones";
-import { addIssueStatusPresetToProject } from "@/actions/issue-status-presets";
+import { addIssueStatusPresetToProject, setIssueStatusProgress } from "@/actions/issue-status-presets";
 import { deleteStatus, reorderStatuses, setDefaultStatus } from "@/actions/statuses";
 import { callAction } from "@/lib/action-result";
 import { PRIORITIES, DATE_GRANULARITIES, type DateGranularity } from "@/lib/constants";
@@ -36,6 +36,7 @@ import type { IssueStatusPresetDef } from "@/lib/project-status";
 import {
   IssueWorkflowPicker,
   initialWorkflowSelection,
+  presetProgress,
   type WorkflowSelection,
 } from "@/components/settings/issue-workflow";
 
@@ -75,7 +76,11 @@ function withPresets(setup: ProjectSetup, presets: IssueStatusPresetDef[]) {
 
 function savedWorkflow(setup: ProjectSetup, presets: IssueStatusPresetDef[]): WorkflowSelection {
   const statuses = withPresets(setup, presets);
-  return { presetIds: statuses.map((s) => s.presetId), defaultPresetId: statuses.find((s) => s.isDefault)?.presetId ?? null };
+  return {
+    presetIds: statuses.map((s) => s.presetId),
+    defaultPresetId: statuses.find((s) => s.isDefault)?.presetId ?? null,
+    progress: { ...presetProgress(presets), ...Object.fromEntries(statuses.map((s) => [s.presetId, s.progress])) },
+  };
 }
 
 const savedMilestones = (setup: ProjectSetup): DraftMilestone[] =>
@@ -212,12 +217,19 @@ export function CreateProjectDrawer({
   async function saveWorkflow(projectId: string, before: ProjectSetup) {
     const statuses = withPresets(before, issueStatusPresets);
     const statusIds = new Map(statuses.map((s) => [s.presetId, s.id]));
+    const progress = new Map(statuses.map((s) => [s.presetId, s.progress]));
     const order = before.workflow.map((s) => s.id);
     for (const id of workflow.presetIds) {
       if (statusIds.has(id)) continue;
       const status = await callAction(addIssueStatusPresetToProject(projectId, id));
       statusIds.set(id, status.id);
+      progress.set(id, status.progress);
       order.push(status.id);
+    }
+    for (const id of workflow.presetIds) {
+      const next = workflow.progress[id] ?? null;
+      const started = issueStatusPresets.find((p) => p.id === id)?.category === "started";
+      if (started && next !== progress.get(id)) await callAction(setIssueStatusProgress(projectId, statusIds.get(id)!, next));
     }
     const nextDefault = workflow.defaultPresetId;
     if (nextDefault && nextDefault !== statuses.find((s) => s.isDefault)?.presetId) {
@@ -362,6 +374,7 @@ export function CreateProjectDrawer({
         milestones: milestones.map((m) => ({ name: m.name, description: m.description })),
         issueStatusPresetIds: workflow.presetIds,
         defaultIssueStatusPresetId: workflow.defaultPresetId,
+        issueStatusProgress: Object.fromEntries(workflow.presetIds.map((id) => [id, workflow.progress[id] ?? null])),
       }));
       toast.success(mode === "draft" ? "Saved as draft" : "Project published");
       if (createMore) {
