@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { getActivityReferenceNames } from "@/lib/data";
 import { formatDay } from "@/lib/due-dates";
 import { boldTg, boldSlack, escapeHtml, escapeMrkdwn, statusBadge, priorityBadge } from "@/lib/notify/render";
 
@@ -76,6 +77,9 @@ export async function formatIssueChanges(changes: FieldChange[]): Promise<Change
     .filter((c) => c.field === "assignees")
     .flatMap((c) => [...splitIds(c.from), ...splitIds(c.to)]);
   const names = await resolveUserNames(userIds);
+  const linkNames = await getActivityReferenceNames(
+    changes.filter((c) => c.field === "milestoneId" || c.field === "cycleId").map((c) => ({ field: c.field, fromValue: c.from, toValue: c.to })),
+  );
 
   return render(
     changes.map((c) => {
@@ -90,6 +94,10 @@ export async function formatIssueChanges(changes: FieldChange[]): Promise<Change
       if (c.field === "priority") return { ...line, badge: priorityBadge };
       if (c.field === "dueDate") return { label, from: c.from ? formatDay(c.from) : "—", to: c.to ? formatDay(c.to) : "—" };
       if (c.field === "description") return { label };
+      if (c.field === "milestoneId" || c.field === "cycleId") {
+        const toName = (id: string | null) => (id ? (linkNames[id] ?? "Unknown") : "—");
+        return { label, from: toName(c.from), to: toName(c.to) };
+      }
       if (c.field === "blockedBy") return { label, from: splitIds(c.from).join(", ") || "—", to: splitIds(c.to).join(", ") || "—" };
       return line;
     }),

@@ -268,6 +268,11 @@ Nothing here is built yet. Each part starts only when it is asked for, and comes
 - Files are made in the browser by `src/lib/export.ts` from the rows the page already has, after its search, filters and order. There is no export route, so there are no extra permissions to check; don't add columns the page's viewers may not see.
 - The Excel file is written without a library. Text is stored as text, and CSV cells that start like a formula get an apostrophe, so nothing typed into an issue can run in Excel.
 
+### Milestones
+- An issue can be in one milestone of its own project (`Issue.milestoneId`; `assertIssueLinks` checks it). It is set in the New issue dialog, the issue's properties (`milestone-select.tsx`) and bulk edits on a project's board. Deleting a milestone leaves its issues without one.
+- The list beside a project's board shows each milestone's progress, worked out by `progressOf()` like a project's. Selecting one filters the board; the two share the filter through `src/components/board/milestone-filter.tsx`.
+- Boards filter and group by milestone name, since boards with several projects have no shared milestones. A saved filter keeps the names, so renaming a milestone doesn't reach it.
+
 ### Saved filters
 - "Saved" on any board keeps its search, filters, group, order and layout under a name. A saved filter belongs to one person and works on every board; there is no permission for it and no sharing. The menu is `src/components/board/saved-filters.tsx`, the actions are in `src/actions/saved-filters.ts`.
 - `BoardSetup` in `src/lib/saved-filters.ts` describes how a board is set up. Something new to filter by must be added there, to `readSetup()`, and to the board's `applySetup()`. `readSetup()` drops what it doesn't know, so older saved filters keep working.

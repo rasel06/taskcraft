@@ -10,6 +10,7 @@ export interface IssueView {
   projectId: string;
   projectName: string;
   teamIdentifier: string;
+  milestoneId: string | null;
   milestoneName: string | null;
   cycleId: string | null;
   // "YYYY-MM-DD"

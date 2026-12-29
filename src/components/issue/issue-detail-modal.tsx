@@ -50,6 +50,7 @@ import { markIssueViewed } from "@/actions/comments";
 import { inboxChanged } from "@/components/inbox/use-unread-count";
 import { callAction } from "@/lib/action-result";
 import { IssueLinkProperties, SubtasksSection } from "@/components/issue/issue-links";
+import { MilestoneSelect } from "@/components/issue/milestone-select";
 import { LabelChips, LabelPicker } from "@/components/issue/labels";
 import { parseLabels } from "@/lib/labels";
 import { DueBadge, DueDatePicker } from "@/components/issue/due-date";
@@ -72,7 +73,7 @@ import {
 } from "@/components/issue/issue-attachments";
 import type { IssueAttachment } from "@/lib/attachments";
 import type { IssueLink, IssueLinks } from "@/lib/issue-view";
-import type { UserLite } from "@/lib/types";
+import type { MilestoneLite, UserLite } from "@/lib/types";
 import {
   renderActivityText,
   formatActivityTime,
@@ -95,6 +96,7 @@ export interface IssueDetail {
   createdAt: string;
   // "YYYY-MM-DD"
   dueDate: string | null;
+  milestoneId: string | null;
   assigneeIds: string[];
   projectName: string;
   team: { id: string; name: string; icon: string; color: string };
@@ -111,6 +113,7 @@ export interface IssueDetail {
 // and a properties panel. The page behind stays visible only as dimmed context.
 export function IssueDetailModal({
   issue,
+  milestones,
   users,
   currentUser,
   canDelete = false,
@@ -121,6 +124,8 @@ export function IssueDetailModal({
   initialTab = "discussion",
 }: {
   issue: IssueDetail;
+  // Of the issue's project.
+  milestones: MilestoneLite[];
   users: UserLite[];
   currentUser?: { id: string; name: string; avatarUrl: string | null };
   canDelete?: boolean;
@@ -690,6 +695,20 @@ export function IssueDetailModal({
                   />
                   {!closed && dueState({ dueDate: issue.dueDate, closed }) !== "later" && <DueBadge dueDate={issue.dueDate} closed={closed} />}
                 </div>
+              </Property>
+
+              <Property label="Milestone">
+                {milestones.length > 0 ? (
+                  <MilestoneSelect
+                    milestones={milestones}
+                    value={issue.milestoneId}
+                    disabled={!canEdit}
+                    onChange={(milestoneId) => updateField({ milestoneId }, "Failed to update the milestone")}
+                    className="h-8 w-full justify-start gap-2 text-xs [&>span]:flex-1 [&>span]:text-left"
+                  />
+                ) : (
+                  <span className="text-xs text-faint-foreground">This project has no milestones.</span>
+                )}
               </Property>
 
               <Property label="Labels" icon={<Tag className="h-3.5 w-3.5" />}>

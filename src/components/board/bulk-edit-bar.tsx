@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { CircleDot, Flag, Minus, Plus, Tag, UserRound, X } from "lucide-react";
+import { CircleDot, Flag, Milestone, Minus, Plus, Tag, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { getBulkAssignees, updateIssues } from "@/actions/issues";
 import { DueDatePicker } from "@/components/issue/due-date";
@@ -17,6 +17,8 @@ import { callAction } from "@/lib/action-result";
 import type { BulkChange, BulkResult } from "@/lib/bulk-edit";
 import { PRIORITIES } from "@/lib/constants";
 import type { IssueView } from "@/lib/issue-view";
+import type { MilestoneLite } from "@/lib/types";
+import { NO_MILESTONE } from "@/lib/saved-filters";
 import { MAX_LABEL_LENGTH, parseLabels, sameName } from "@/lib/labels";
 
 const issueCount = (n: number) => `${n} ${n === 1 ? "issue" : "issues"}`;
@@ -35,12 +37,15 @@ function report({ changed, unchanged, failed }: BulkResult) {
 // Changes the selected issues. Every choice is saved at once.
 export function BulkEditBar({
   selected,
+  milestones = [],
   allSelected,
   onSelectAll,
   onClear,
   onClose,
 }: {
   selected: IssueView[];
+  // Of the project all the issues are in.
+  milestones?: MilestoneLite[];
   allSelected: boolean;
   onSelectAll: () => void;
   onClear: () => void;
@@ -114,6 +119,21 @@ export function BulkEditBar({
         disabled={disabled}
         groups={[{ options: PRIORITIES.map((p) => ({ key: p, name: p, icon: <PriorityIcon priority={p} />, pick: () => apply({ priority: p }) })) }]}
       />
+      {milestones.length > 0 && (
+        <Picker
+          label="Milestone"
+          icon={<Milestone />}
+          disabled={disabled}
+          groups={[
+            {
+              options: [
+                ...milestones.map((m) => ({ key: m.id, name: m.name, icon: <Milestone />, pick: () => apply({ milestoneId: m.id }) })),
+                { key: "none", name: NO_MILESTONE, icon: <Minus />, pick: () => apply({ milestoneId: null }) },
+              ],
+            },
+          ]}
+        />
+      )}
       <Picker
         label="Assignee"
         icon={<UserRound />}

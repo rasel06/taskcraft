@@ -45,6 +45,8 @@ interface DraftMilestone {
   id?: string;
   name: string;
   description: string;
+  // How many issues are in it.
+  issues?: number;
 }
 
 function formatByGranularity(date: Date, granularity: DateGranularity) {
@@ -77,7 +79,7 @@ function savedWorkflow(setup: ProjectSetup, presets: IssueStatusPresetDef[]): Wo
 }
 
 const savedMilestones = (setup: ProjectSetup): DraftMilestone[] =>
-  setup.milestones.map((m) => ({ key: m.id, id: m.id, name: m.name, description: m.description ?? "" }));
+  setup.milestones.map((m) => ({ key: m.id, id: m.id, name: m.name, description: m.description ?? "", issues: m.issues }));
 
 const NEW_PROJECT_CAN: ProjectSetup["can"] = { changeWorkflow: true, removeStatus: true, createMilestone: true, editMilestone: true, removeMilestone: true };
 
@@ -568,6 +570,11 @@ export function CreateProjectDrawer({
                       <div className="truncate text-sm font-medium text-foreground">{m.name}</div>
                       {m.description && <div className="truncate text-xs text-muted-foreground">{m.description}</div>}
                     </div>
+                    {!!m.issues && (
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {m.issues} issue{m.issues === 1 ? "" : "s"}
+                      </span>
+                    )}
                     {(!m.id || can.editMilestone) && (
                       <button
                         type="button"
@@ -581,7 +588,7 @@ export function CreateProjectDrawer({
                     {(!m.id || can.removeMilestone) && (
                       <button
                         type="button"
-                        title="Delete milestone"
+                        title={m.issues ? "Delete milestone. Its issues stay, without a milestone." : "Delete milestone"}
                         onClick={() => {
                           setMilestones(milestones.filter((x) => x.key !== m.key));
                           if (editingKey === m.key) cancelMilestoneEdit();

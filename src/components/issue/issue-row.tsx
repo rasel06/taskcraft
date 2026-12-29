@@ -7,7 +7,7 @@ import { PriorityBadge, priorityStyle } from "@/components/shared/priority-icon"
 import { AssigneeAvatars } from "@/components/shared/assignee-avatars";
 import { DueBadge } from "@/components/issue/due-date";
 import { LabelChips } from "@/components/issue/labels";
-import { BlockedBadge, ParentBadge, SubtaskBadge } from "@/components/issue/link-badges";
+import { BlockedBadge, MilestoneBadge, ParentBadge, SubtaskBadge } from "@/components/issue/link-badges";
 import { QuietBadge } from "@/components/issue/quiet-badge";
 import { cn, formatDate } from "@/lib/utils";
 import type { IssueView } from "@/lib/issue-view";
@@ -31,6 +31,7 @@ export function IssueRow({ issue, showProject }: { issue: IssueView; showProject
       <span className="min-w-0 flex-1 truncate text-foreground">{issue.title}</span>
       <ParentBadge parentId={issue.parentId} />
       <SubtaskBadge subtasks={issue.subtasks} />
+      <MilestoneBadge name={issue.milestoneName} className="hidden shrink-0 lg:inline-flex" />
       <LabelChips labels={issue.labels} max={2} className="hidden shrink-0 lg:flex" />
       <BlockedBadge blockedBy={issue.blockedBy} />
       <QuietBadge quiet={issue.quiet} />

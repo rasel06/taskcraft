@@ -14,6 +14,7 @@ import {
   MoreHorizontal,
   ArrowLeft,
   ArrowRight,
+  Milestone,
   Star,
   Trash2,
   GripVertical,
@@ -37,6 +38,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { BulkEditBar } from "@/components/board/bulk-edit-bar";
 import { ExportMenu } from "@/components/shared/export-menu";
+import { useMilestoneFilter } from "@/components/board/milestone-filter";
 import { SavedFilters } from "@/components/board/saved-filters";
 import { SelectableIssue } from "@/components/board/selectable-issue";
 import { IssueCard } from "@/components/issue/issue-card";
@@ -54,7 +56,7 @@ import { dueState } from "@/lib/due-dates";
 import { parseLabels } from "@/lib/labels";
 import { MAX_BULK_ISSUES } from "@/lib/bulk-edit";
 import { PRIORITIES } from "@/lib/constants";
-import { DUE_FILTERS, GROUPS, ORDERS, type BoardSetup, type DueFilter, type GroupBy, type Layout, type OrderBy } from "@/lib/saved-filters";
+import { DUE_FILTERS, GROUPS, NO_MILESTONE, ORDERS, type BoardSetup, type DueFilter, type GroupBy, type Layout, type OrderBy } from "@/lib/saved-filters";
 import { useProjectIssueStatuses, useIssueStatusColumns } from "@/components/shared/issue-statuses-context";
 import {
   DeleteStatusDialog,
@@ -66,6 +68,7 @@ import type { IssueStatusDef } from "@/lib/project-status";
 import type { StatusAccess } from "@/lib/policy";
 import { cn } from "@/lib/utils";
 import type { IssueView } from "@/lib/issue-view";
+import type { MilestoneLite } from "@/lib/types";
 
 const QUIET_FILTER = "Over time limit";
 const BLOCKED_FILTER = "Blocked";
@@ -75,6 +78,7 @@ const PRIORITY_RANK: Record<string, number> = { Urgent: 0, High: 1, Medium: 2, L
 function groupKeys(issue: IssueView, groupBy: GroupBy): string[] {
   if (groupBy === "status") return [issue.status];
   if (groupBy === "priority") return [issue.priority];
+  if (groupBy === "milestone") return [issue.milestoneName ?? NO_MILESTONE];
   return issue.assignees.length > 0 ? issue.assignees.map((a) => a.name) : ["Unassigned"];
 }
 
@@ -87,6 +91,7 @@ export function Board({
   name,
   showProject = false,
   projectId,
+  milestones,
   initial,
 }: {
   issues: IssueView[];
@@ -94,6 +99,8 @@ export function Board({
   name: string;
   showProject?: boolean;
   projectId?: string;
+  // The project's own, on a project's board.
+  milestones?: MilestoneLite[];
   // Filters to start with. Give the board another key to start over with others.
   initial?: Partial<Pick<BoardSetup, "due" | "quiet" | "blocked">>;
 }) {
@@ -106,6 +113,7 @@ export function Board({
   const [priorityFilter, setPriorityFilter] = React.useState<string[]>([]);
   const [dueFilter, setDueFilter] = React.useState<DueFilter[]>(initial?.due ?? []);
   const [labelFilter, setLabelFilter] = React.useState<string[]>([]);
+  const [milestoneFilter, setMilestoneFilter] = useMilestoneFilter();
   const [quietOnly, setQuietOnly] = React.useState(initial?.quiet ?? false);
   const [blockedOnly, setBlockedOnly] = React.useState(initial?.blocked ?? false);
   // Bulk edits: null unless issues are being selected.
@@ -113,6 +121,12 @@ export function Board({
   const selecting = selectedIds !== null;
   // Filters that are on stay listed, so they can be turned off again.
   const labelNames = Array.from(new Set([...issues.flatMap((i) => parseLabels(i.labels)), ...labelFilter])).sort((a, b) => a.localeCompare(b));
+  const milestoneNames = Array.from(
+    new Set([...(milestones ?? []).map((m) => m.name), ...issues.flatMap((i) => i.milestoneName ?? []), ...milestoneFilter.filter((m) => m !== NO_MILESTONE)]),
+  );
+  // In the project's own order; from several projects, by name.
+  if (!milestones) milestoneNames.sort((a, b) => a.localeCompare(b));
+  const milestoneOptions = milestoneNames.length > 0 || milestoneFilter.length > 0 ? [...milestoneNames, NO_MILESTONE] : [];
   const { isCollapsed, toggle: toggleCollapsed, setMany: setCollapsed } = useCollapsedIssues();
   const project = useProjectIssueStatuses(projectId);
   const mergedColumns = useIssueStatusColumns(projectId ? [] : issues.map((i) => i.projectId));
@@ -152,6 +166,9 @@ export function Board({
     if (labelFilter.length > 0) {
       list = list.filter((i) => parseLabels(i.labels).some((l) => labelFilter.includes(l)));
     }
+    if (milestoneFilter.length > 0) {
+      list = list.filter((i) => milestoneFilter.includes(i.milestoneName ?? NO_MILESTONE));
+    }
     if (quietOnly) list = list.filter((i) => i.quiet);
     if (blockedOnly) list = list.filter((i) => i.blockedBy.length > 0);
     list = [...list].sort((a, b) => {
@@ -162,7 +179,7 @@ export function Board({
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
     return list;
-  }, [issues, search, orderBy, priorityFilter, dueFilter, labelFilter, quietOnly, blockedOnly]);
+  }, [issues, search, orderBy, priorityFilter, dueFilter, labelFilter, milestoneFilter, quietOnly, blockedOnly]);
 
   const groups = React.useMemo(() => {
     if (groupBy === "status") {
@@ -182,8 +199,12 @@ export function Board({
         map.get(key)!.push(issue);
       }
     });
-    return Array.from(map.entries());
-  }, [filtered, groupBy, statuses]);
+    if (groupBy !== "milestone") return Array.from(map.entries());
+    // Every milestone of the project, also those without issues, then the rest.
+    const own = (milestones ?? []).map((m) => m.name).filter((m) => milestoneFilter.length === 0 || milestoneFilter.includes(m));
+    const others = [...map.keys()].filter((m) => m !== NO_MILESTONE && !own.includes(m)).sort((a, b) => a.localeCompare(b));
+    return [...new Set([...own, ...others, ...(map.has(NO_MILESTONE) ? [NO_MILESTONE] : [])])].map((m): [string, IssueView[]] => [m, map.get(m) ?? []]);
+  }, [filtered, groupBy, statuses, milestones, milestoneFilter]);
 
   async function handleDrop(status: string) {
     if (!dragIssueId) return;
@@ -231,6 +252,7 @@ export function Board({
     setQuietOnly(setup.quiet);
     setBlockedOnly(setup.blocked);
     setLabelFilter(setup.labels);
+    setMilestoneFilter(setup.milestones);
   }
 
   function togglePriority(p: string) {
@@ -243,6 +265,10 @@ export function Board({
 
   function toggleLabel(name: string) {
     setLabelFilter((prev) => (prev.includes(name) ? prev.filter((x) => x !== name) : [...prev, name]));
+  }
+
+  function toggleMilestone(name: string) {
+    setMilestoneFilter((prev) => (prev.includes(name) ? prev.filter((x) => x !== name) : [...prev, name]));
   }
 
   return (
@@ -303,6 +329,23 @@ export function Board({
                 {BLOCKED_FILTER}
               </DropdownMenuCheckboxItem>
             )}
+            {milestoneOptions.length > 0 && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>Milestone</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {milestoneOptions.map((name) => (
+                  <DropdownMenuCheckboxItem
+                    key={name}
+                    checked={milestoneFilter.includes(name)}
+                    onCheckedChange={() => toggleMilestone(name)}
+                    onSelect={(e) => e.preventDefault()}
+                  >
+                    {name}
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </>
+            )}
             {labelNames.length > 0 && (
               <>
                 <DropdownMenuSeparator />
@@ -347,7 +390,7 @@ export function Board({
           </SelectContent>
         </Select>
         <SavedFilters
-          setup={{ search, groupBy, orderBy, layout, priorities: priorityFilter, due: dueFilter, quiet: quietOnly, blocked: blockedOnly, labels: labelFilter }}
+          setup={{ search, groupBy, orderBy, layout, priorities: priorityFilter, due: dueFilter, quiet: quietOnly, blocked: blockedOnly, labels: labelFilter, milestones: milestoneFilter }}
           onApply={applySetup}
         />
         <div className="ml-auto flex items-center gap-1 rounded-md border border-input p-0.5">
@@ -397,7 +440,7 @@ export function Board({
         <span className="whitespace-nowrap text-xs text-faint-foreground">{filtered.length} issues</span>
       </div>
 
-      {(quietOnly || blockedOnly || priorityFilter.length + dueFilter.length + labelFilter.length > 0) && (
+      {(quietOnly || blockedOnly || priorityFilter.length + dueFilter.length + labelFilter.length + milestoneFilter.length > 0) && (
         <div className="flex flex-wrap items-center gap-1.5">
           {priorityFilter.map((p) => (
             <Badge key={p} variant="indigo" className="gap-1">
@@ -418,6 +461,7 @@ export function Board({
           {[
             ...(quietOnly ? [{ key: "quiet", name: QUIET_FILTER, remove: () => setQuietOnly(false) }] : []),
             ...(blockedOnly ? [{ key: "blocked", name: BLOCKED_FILTER, remove: () => setBlockedOnly(false) }] : []),
+            ...milestoneFilter.map((name) => ({ key: `milestone:${name}`, name, remove: () => toggleMilestone(name) })),
             ...labelFilter.map((name) => ({ key: `label:${name}`, name, remove: () => toggleLabel(name) })),
           ].map(({ key, name, remove }) => (
             <Badge key={key} variant="indigo" className="gap-1">
@@ -436,6 +480,7 @@ export function Board({
               setPriorityFilter([]);
               setDueFilter([]);
               setLabelFilter([]);
+              setMilestoneFilter([]);
               setQuietOnly(false);
               setBlockedOnly(false);
             }}
@@ -505,6 +550,7 @@ export function Board({
                   <GripVertical className="-ml-1 h-3.5 w-3.5 shrink-0 text-faint-foreground opacity-0 transition-opacity group-hover/col:opacity-100" />
                 )}
                 {groupBy === "status" && <StatusIcon status={key} projectId={projectId} />}
+                {groupBy === "milestone" && <Milestone className="h-3.5 w-3.5 shrink-0" />}
                 {key}
                 <span className="ml-auto text-faint-foreground">{list.length}</span>
                 {groupBy === "status" && !!projectId && (canManage || project.access.delete) && (
@@ -541,6 +587,7 @@ export function Board({
       {selecting && (
         <BulkEditBar
           selected={selected}
+          milestones={milestones}
           allSelected={selected.length === Math.min(selectable.length, MAX_BULK_ISSUES)}
           onSelectAll={selectAll}
           onClear={() => setSelectedIds([])}

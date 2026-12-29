@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import {
   DEFAULT_SETUP,
   MAX_FILTER_LABELS,
+  MAX_FILTER_MILESTONES,
   MAX_FILTER_NAME,
   MAX_FILTER_SEARCH,
   MAX_SAVED_FILTERS,
@@ -35,6 +36,7 @@ export const saveFilter = reportErrors(async function (input: { name: string; se
   if (sameSetup(setup, DEFAULT_SETUP)) throw new UserError("Set a filter, search, group or order first");
   if (setup.search.length > MAX_FILTER_SEARCH) throw new UserError(`The search must be ${MAX_FILTER_SEARCH} characters or fewer`);
   if (setup.labels.length > MAX_FILTER_LABELS) throw new UserError(`Pick up to ${MAX_FILTER_LABELS} labels`);
+  if (setup.milestones.length > MAX_FILTER_MILESTONES) throw new UserError(`Pick up to ${MAX_FILTER_MILESTONES} milestones`);
 
   const { labels, ...rest } = setup;
   const data = { name, labels: await cleanLabels(labels), setup: rest };

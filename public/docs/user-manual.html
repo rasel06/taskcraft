@@ -475,6 +475,7 @@
             <tr><td class="fname">Priority</td><td>No priority, Low, Medium, High or Urgent.</td></tr>
             <tr><td class="fname">Assignees</td><td>One or more people from the project's team.</td></tr>
             <tr><td class="fname">Due date</td><td>Optional. See <a href="#due-dates">Due dates</a>.</td></tr>
+            <tr><td class="fname">Milestone</td><td>Shown when the project has <a href="#milestones">milestones</a>. The stage of the project this work belongs to.</td></tr>
             <tr><td class="fname">Labels</td><td>Pick shared labels, or type your own.</td></tr>
             <tr><td class="fname">Attachments</td><td>Use the paperclip. Files are uploaded when you select Create issue.</td></tr>
           </tbody>
@@ -483,7 +484,7 @@
       <p>Turn on <strong>Create more</strong> to keep the dialog open and add several issues in a row.</p>
 
       <h3>Opening and changing an issue</h3>
-      <p>Select a card or row. Fields in the Properties panel, such as status, priority, assignees, due date and labels, save as soon as you change them.</p>
+      <p>Select a card or row. Fields in the Properties panel, such as status, priority, assignees, due date, milestone and labels, save as soon as you change them.</p>
       <div class="callout callout-warning">
         <p class="callout-label">Remember to save</p>
         <p>Changes to the title, description and attachments are saved only when you select <strong>Save changes</strong>. You're asked first if you close the issue without saving.</p>
@@ -545,8 +546,8 @@
           <thead><tr><th>Control</th><th>What it does</th></tr></thead>
           <tbody>
             <tr><td class="fname">Search</td><td>Narrows the issues on this page.</td></tr>
-            <tr><td class="fname">Filter</td><td>By priority, due date (Overdue, Due soon, No due date), label, issues without recent activity, or <a href="#blocked">blocked</a> issues.</td></tr>
-            <tr><td class="fname">Group</td><td>Columns by Status, Priority or Assignee. An issue with several assignees appears under each of them.</td></tr>
+            <tr><td class="fname">Filter</td><td>By priority, due date (Overdue, Due soon, No due date), <a href="#milestones">milestone</a>, label, issues without recent activity, or <a href="#blocked">blocked</a> issues.</td></tr>
+            <tr><td class="fname">Group</td><td>Columns by Status, Priority, Assignee or Milestone. An issue with several assignees appears under each of them.</td></tr>
             <tr><td class="fname">Order</td><td>By Created, Due date, Priority or Title.</td></tr>
             <tr><td class="fname">Saved</td><td>Keeps the way this board is set up, to use again with one click. See below.</td></tr>
             <tr><td class="fname">Board / List</td><td>Switches between columns and rows.</td></tr>
@@ -577,7 +578,7 @@
       <h3>Changing several issues at once</h3>
       <ol>
         <li>Select <strong>Select</strong> in the toolbar, then tick the issues, or use <strong>Select all</strong> in the bar at the bottom. Faded issues are ones you can't edit.</li>
-        <li>Choose a status, priority, assignee, label or due date in that bar. It's saved right away for every ticked issue.</li>
+        <li>Choose a status, priority, assignee, label or due date in that bar, or a milestone on a project's board. It's saved right away for every ticked issue.</li>
         <li>The issues stay ticked, so you can change something else. Select <strong>Done</strong> when you've finished.</li>
       </ol>
       <p>Assignees and labels are added or removed one at a time; the others on each issue stay. Issues hidden by a filter are left alone, even if you ticked them earlier. You can change up to 100 issues at once.</p>
@@ -603,7 +604,7 @@
             <tr><td class="fname">Members, Priority</td><td>Optional.</td></tr>
             <tr><td class="fname">Start and target date</td><td>Optional. They place the project on the roadmap.</td></tr>
             <tr><td class="fname">Issue workflow</td><td>The statuses this project's issues can have, in order. The starred one is given to new issues. Drag a status or use its arrows to move it; each one shows how much it counts in the <a href="#progress">progress</a>.</td></tr>
-            <tr><td class="fname">Milestones</td><td>Optional checkpoints, with a name and description.</td></tr>
+            <tr><td class="fname">Milestones</td><td>Optional stages of the project, with a name and description. See <a href="#milestones">Milestones</a>.</td></tr>
           </tbody>
         </table>
       </div>
@@ -619,6 +620,11 @@
 
       <h3>Editing a project</h3>
       <p>Select the pencil beside a project on the Projects page. The form has the same fields as for a new project, and nothing changes until you select <strong>Save changes</strong>. The team stays as it is, and a status that has issues can only be removed in the project's settings, where you choose where they go. What your role doesn't allow is shown but can't be changed.</p>
+
+      <h3 id="milestones">Milestones</h3>
+      <p>A milestone is a stage of a project, such as Design approved, Beta release or Go live. Add milestones when creating or editing the project, or beside its board. Then choose a <strong>Milestone</strong> on each issue, when you create it or in its Properties panel. For many issues at once, use <strong>Select</strong> on the project's board.</p>
+      <p>The list beside the board shows <a href="#progress">how far along</a> each milestone is. Select one to see only its issues, and select it again to see all. On a small screen, use <strong>Filter</strong> on the board instead. <strong>Group: Milestone</strong> gives each one a column.</p>
+      <p>An issue has one milestone at most, and only from its own project. Deleting a milestone keeps its issues.</p>
 
       <h3>Project settings</h3>
       <p>Select the gear icon on the project page to change the name, description or lead, manage members, and arrange the issue workflow. To replace the lead, choose a new one. The old lead stays as a member, unless they created the project.</p>
@@ -809,7 +815,7 @@
             <tr><td class="fname">Team</td><td>A group of people that owns projects. Its identifier starts every issue ID.</td></tr>
             <tr><td class="fname">Project</td><td>A body of work in one team, with one lead, members and a timeline.</td></tr>
             <tr><td class="fname">Issue</td><td>One piece of work, such as <span class="mono">FRO-12</span>.</td></tr>
-            <tr><td class="fname">Milestone</td><td>A named checkpoint in a project.</td></tr>
+            <tr><td class="fname">Milestone</td><td>A stage of a project that issues can belong to, with its own progress.</td></tr>
             <tr><td class="fname">Cycle</td><td>A dated period of work for one team.</td></tr>
             <tr><td class="fname">Workflow</td><td>The statuses a project's issues move through.</td></tr>
             <tr><td class="fname">Role</td><td>What a person is allowed to see and do.</td></tr>

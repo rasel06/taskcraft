@@ -1,13 +1,6 @@
 import Link from "next/link";
-import { percentOf } from "@/lib/project-status";
+import { percentOf, type Progress } from "@/lib/project-status";
 import { cn } from "@/lib/utils";
-
-export interface Progress {
-  total: number;
-  done: number;
-  started: number;
-  partial: number;
-}
 
 export const PROGRESS_PARTS = [
   { key: "done", label: "Closed", color: "bg-chart-closed" },

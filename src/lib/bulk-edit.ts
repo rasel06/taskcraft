@@ -8,6 +8,8 @@ export interface BulkChange {
   priority?: string;
   // "YYYY-MM-DD", or null to remove it
   dueDate?: string | null;
+  // Of the project all the issues are in, or null to remove it
+  milestoneId?: string | null;
   addAssigneeId?: string;
   removeAssigneeId?: string;
   addLabel?: string;

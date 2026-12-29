@@ -15,7 +15,10 @@ export default async function TeamIssuesPage({ params }: { params: Promise<{ tea
   const team = await prisma.team.findUnique({
     where: { id: teamId },
     include: {
-      projects: { where: projectWhere(user, "issue.create") },
+      projects: {
+        where: projectWhere(user, "issue.create"),
+        include: { milestones: { orderBy: { createdAt: "asc" }, select: { id: true, name: true } } },
+      },
       _count: { select: { projects: { where: projectWhere(user, "project.read") } } },
     },
   });
@@ -36,6 +39,7 @@ export default async function TeamIssuesPage({ params }: { params: Promise<{ tea
     id: p.id,
     name: p.name,
     teamId: p.teamId,
+    milestones: p.milestones,
     status: p.status,
     isDraft: p.isDraft,
     teamIdentifier: team.identifier,

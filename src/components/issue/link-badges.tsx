@@ -1,4 +1,4 @@
-import { Ban, CornerDownRight, ListTree } from "lucide-react";
+import { Ban, CornerDownRight, ListTree, Milestone } from "lucide-react";
 import type { IssueView } from "@/lib/issue-view";
 import { cn } from "@/lib/utils";
 
@@ -31,6 +31,19 @@ export function SubtaskBadge({ subtasks }: { subtasks: IssueView["subtasks"] }) 
       )}
     >
       <ListTree className="h-3 w-3" /> {done}/{total}
+    </span>
+  );
+}
+
+export function MilestoneBadge({ name, className }: { name: string | null; className?: string }) {
+  if (!name) return null;
+  return (
+    <span
+      title={`Milestone: ${name}`}
+      className={cn("inline-flex min-w-0 max-w-40 items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground", className)}
+    >
+      <Milestone className="h-3 w-3 shrink-0" aria-hidden /> <span className="sr-only">Milestone </span>
+      <span className="truncate">{name}</span>
     </span>
   );
 }
