@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Check, GripVertical, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, GripVertical, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -414,14 +414,15 @@ export function initialWorkflowSelection(presets: IssueStatusPresetDef[]): Workf
   return { presetIds: chosen.map((p) => p.id), defaultPresetId: def?.id ?? null };
 }
 
-// Columns follow the preset library order; ★ picks where new issues start.
+// The chosen statuses in column order, each with how far along it counts, and
+// the others below. ★ picks where new issues start.
 export function IssueWorkflowPicker({
   presets,
   value,
   onChange,
   disabled,
   locked = {},
-  hint = "You can change this later in the project's settings.",
+  hint,
 }: {
   presets: IssueStatusPresetDef[];
   value: WorkflowSelection;
@@ -429,69 +430,119 @@ export function IssueWorkflowPicker({
   disabled?: boolean;
   // Chosen statuses that can't be unticked, by preset id: a short note to show, and why.
   locked?: Record<string, { note: string; reason: string }>;
+  // Shown instead of how to use the list.
   hint?: string;
 }) {
-  const selected = new Set(value.presetIds);
+  const ids = value.presetIds;
+  const chosen = ids.flatMap((id) => presets.find((p) => p.id === id) ?? []);
+  const others = presets.filter((p) => !ids.includes(p.id));
+  const shares = issueShares(chosen.map((p, position) => ({ ...p, position })));
+  const reorder = (presetIds: string[]) => onChange({ ...value, presetIds });
+  const { rowProps, rowState } = useRowDrag(ids, reorder, !disabled);
 
-  function toggle(id: string) {
-    const nextIds = presets.filter((p) => (p.id === id ? !selected.has(id) : selected.has(p.id))).map((p) => p.id);
-    const def = nextIds.includes(value.defaultPresetId ?? "") ? value.defaultPresetId : (nextIds[0] ?? null);
-    onChange({ presetIds: nextIds, defaultPresetId: def });
+  function add(id: string) {
+    // Before the first chosen status that comes later in the library.
+    const rank = (x: string) => presets.findIndex((p) => p.id === x);
+    const later = ids.findIndex((x) => rank(x) > rank(id));
+    const at = later === -1 ? ids.length : later;
+    onChange({ presetIds: [...ids.slice(0, at), id, ...ids.slice(at)], defaultPresetId: value.defaultPresetId ?? id });
+  }
+
+  function remove(id: string) {
+    const presetIds = ids.filter((x) => x !== id);
+    onChange({ presetIds, defaultPresetId: value.defaultPresetId === id ? (presetIds[0] ?? null) : value.defaultPresetId });
   }
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="grid gap-1.5 sm:grid-cols-2">
-        {presets.map((p) => {
-          const on = selected.has(p.id);
-          const isDefault = on && value.defaultPresetId === p.id;
+      <ol className="flex flex-col gap-1.5">
+        {chosen.map((p, i) => {
+          const isDefault = value.defaultPresetId === p.id;
+          const { dragging, over } = rowState(p.id);
           return (
-            <div
+            <li
               key={p.id}
+              {...rowProps(p.id)}
               className={cn(
-                "flex items-center gap-2 rounded-md border px-2.5 py-2 text-sm transition-colors",
-                on ? "border-input bg-background" : "border-dashed border-border bg-muted/20 text-muted-foreground",
+                "flex items-center gap-2 rounded-md border border-input bg-background px-2.5 py-1.5 text-sm",
+                dragging && "opacity-50",
+                over && "ring-2 ring-primary",
               )}
             >
+              {!disabled && <GripVertical className="-ml-1 hidden h-4 w-4 shrink-0 cursor-grab text-faint-foreground sm:block" />}
+              <span className="w-4 shrink-0 text-xs tabular-nums text-faint-foreground">{i + 1}</span>
+              <PickButton
+                preset={p}
+                on
+                disabled={disabled || !!locked[p.id]}
+                title={locked[p.id]?.reason}
+                note={locked[p.id]?.note}
+                onClick={() => remove(p.id)}
+              />
+              <span className="shrink-0 text-xs tabular-nums text-muted-foreground" title="How far along an issue in this status counts in the project's progress">
+                {Math.round((shares.get(p.name) ?? 0) * 100)}% done
+              </span>
+              {!disabled && (
+                <span className="flex shrink-0">
+                  <IconButton title={`Move ${p.name} up`} disabled={i === 0} onClick={() => reorder(moveStatusId(ids, p.id, ids[i - 1]))}>
+                    <ArrowUp className="h-3.5 w-3.5" />
+                  </IconButton>
+                  <IconButton title={`Move ${p.name} down`} disabled={i === ids.length - 1} onClick={() => reorder(moveStatusId(ids, p.id, ids[i + 1]))}>
+                    <ArrowDown className="h-3.5 w-3.5" />
+                  </IconButton>
+                </span>
+              )}
               <button
                 type="button"
-                role="checkbox"
-                aria-checked={on}
-                disabled={disabled || (on && !!locked[p.id])}
-                title={on ? locked[p.id]?.reason : undefined}
-                onClick={() => toggle(p.id)}
-                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                disabled={disabled}
+                title={isDefault ? "New issues start here" : "Make new issues start here"}
+                onClick={() => onChange({ ...value, defaultPresetId: p.id })}
+                className="shrink-0 rounded p-0.5 text-faint-foreground hover:text-amber-500"
               >
-                <span
-                  className={cn(
-                    "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
-                    on ? "border-primary bg-primary text-primary-foreground" : "border-input",
-                  )}
-                >
-                  {on && <Check className="h-3 w-3" />}
-                </span>
-                <ProjectStatusIcon status={{ ...p, isDefault: false }} className="h-3.5 w-3.5" />
-                <span className={cn("truncate", on && "text-foreground")}>{p.name}</span>
-                {on && locked[p.id] && <span className="shrink-0 text-xs text-muted-foreground">{locked[p.id].note}</span>}
+                <Star className={cn("h-3.5 w-3.5", isDefault && "fill-amber-400 text-amber-400")} />
               </button>
-              {on && (
-                <button
-                  type="button"
-                  disabled={disabled}
-                  title={isDefault ? "New issues start here" : "Make new issues start here"}
-                  onClick={() => onChange({ ...value, defaultPresetId: p.id })}
-                  className="shrink-0 rounded p-0.5 text-faint-foreground hover:text-amber-500"
-                >
-                  <Star className={cn("h-3.5 w-3.5", isDefault && "fill-amber-400 text-amber-400")} />
-                </button>
-              )}
-            </div>
+            </li>
           );
         })}
-      </div>
+      </ol>
+      {others.length > 0 && (
+        <div className="grid gap-1.5 sm:grid-cols-2">
+          {others.map((p) => (
+            <div key={p.id} className="flex rounded-md border border-dashed border-border bg-muted/20 px-2.5 py-1.5 text-sm text-muted-foreground">
+              <PickButton preset={p} disabled={disabled} onClick={() => add(p.id)} />
+            </div>
+          ))}
+        </div>
+      )}
       <p className="text-xs text-faint-foreground">
-        {value.presetIds.length} status{value.presetIds.length === 1 ? "" : "es"} selected · ★ marks where new issues start. {hint}
+        {hint ??
+          "Drag or use the arrows to change the order. ★ marks where new issues start. The percentages make up the project's progress: statuses in progress split the way between 0% and 100% by their order."}
       </p>
     </div>
+  );
+}
+
+function PickButton({
+  preset,
+  on = false,
+  note,
+  ...props
+}: { preset: IssueStatusPresetDef; on?: boolean; note?: string } & Pick<React.ComponentProps<"button">, "disabled" | "title" | "onClick">) {
+  return (
+    <button type="button" role="checkbox" aria-checked={on} className="flex min-w-0 flex-1 items-center gap-2 text-left" {...props}>
+      <span
+        className={cn(
+          "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+          on ? "border-primary bg-primary text-primary-foreground" : "border-input",
+        )}
+      >
+        {on && <Check className="h-3 w-3" />}
+      </span>
+      <ProjectStatusIcon status={{ ...preset, isDefault: false }} className="h-3.5 w-3.5" />
+      <span className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-2">
+        <span className={cn("truncate", on && "text-foreground")}>{preset.name}</span>
+        {note && <span className="shrink-0 text-xs text-muted-foreground">{note}</span>}
+      </span>
+    </button>
   );
 }

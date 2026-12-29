@@ -429,7 +429,7 @@
 
       <h3 id="progress">How progress is worked out</h3>
       <p>Each issue counts by its status. Not started is 0%, and closed is 100%, cancelled issues included. Statuses in progress split the way in between by their order in the project: with only In Progress it counts as 50%, and with In Progress, In Review and Testing they count as 25%, 50% and 75%. The project's progress is the average of its issues. In a progress bar the solid part is as long as the percentage, and the pale part is what's left of the issues in progress.</p>
-      <p>To change it, open the project's settings and reorder the statuses under <strong>Issue workflow</strong>, or add and remove some. Each one shows its percentage.</p>
+      <p>To change it, reorder the statuses under <strong>Issue workflow</strong>, when creating or editing a project or in its settings, or add and remove some. Each one shows its percentage.</p>
 
       <h3>Going to the issues behind a number</h3>
       <p>Select any number, bar or part of a progress bar to open exactly those issues: for example one week's closed issues, your urgent ones, or what's overdue in a project. A colored line at the top says what you're looking at; select <strong>Show all issues</strong> there to see the rest. Selecting an issue opens it, and selecting a project's card opens the project.</p>
@@ -602,7 +602,7 @@
             <tr><td class="fname">Lead</td><td>Required. May be someone other than the person creating the project.</td></tr>
             <tr><td class="fname">Members, Priority</td><td>Optional.</td></tr>
             <tr><td class="fname">Start and target date</td><td>Optional. They place the project on the roadmap.</td></tr>
-            <tr><td class="fname">Issue workflow</td><td>The statuses this project's issues can have. The starred one is given to new issues.</td></tr>
+            <tr><td class="fname">Issue workflow</td><td>The statuses this project's issues can have, in order. The starred one is given to new issues. Drag a status or use its arrows to move it; each one shows how much it counts in the <a href="#progress">progress</a>.</td></tr>
             <tr><td class="fname">Milestones</td><td>Optional checkpoints, with a name and description.</td></tr>
           </tbody>
         </table>
