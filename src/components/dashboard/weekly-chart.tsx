@@ -108,9 +108,10 @@ export function WeeklyChart({ weeks }: { weeks: DashboardWeek[] }) {
             </div>
             <div aria-hidden className="mt-1.5 flex text-center text-[10px] text-muted-foreground">
               {weeks.map((w, i) => (
-                // Every other week on a phone, counted from the current one.
-                <span key={w.start} className="min-w-0 flex-1 whitespace-nowrap">
-                  <span className={cn((weeks.length - 1 - i) % 2 === 1 && "hidden sm:inline")}>{formatDay(w.start, false)}</span>
+                // Fewer dates in a narrow card, counted from the current week.
+                // Aligned to the end when it is wider than its week, so the last one stays inside.
+                <span key={w.start} className="flex min-w-0 flex-1 justify-end whitespace-nowrap @3xs:justify-center">
+                  <span className={(weeks.length - 1 - i) % 4 === 0 ? "" : (weeks.length - 1 - i) % 2 === 0 ? "hidden @3xs:inline" : "hidden @md:inline"}>{formatDay(w.start, false)}</span>
                 </span>
               ))}
             </div>

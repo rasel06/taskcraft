@@ -1,6 +1,8 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Ban, CalendarClock, CircleCheck, CircleDot, Gauge, Hourglass, TriangleAlert } from "lucide-react";
+import { DashboardGrid, type DashboardCards } from "@/components/dashboard/dashboard-grid";
 import { PROGRESS_PARTS, ProgressBar, partCount, percentDone } from "@/components/dashboard/progress-bar";
 import { WeeklyChart } from "@/components/dashboard/weekly-chart";
 import { DueBadge } from "@/components/issue/due-date";
@@ -10,6 +12,7 @@ import { PriorityIcon } from "@/components/shared/priority-icon";
 import { StatusIcon } from "@/components/shared/status-icon";
 import { getCurrentUser } from "@/lib/auth";
 import { getDashboard, WEEKS, type Dashboard, type DashboardProject } from "@/lib/dashboard";
+import { layoutCookie } from "@/lib/dashboard-layout";
 import { formatDay, today } from "@/lib/due-dates";
 import type { IssueView } from "@/lib/issue-view";
 import { cn } from "@/lib/utils";
@@ -31,6 +34,65 @@ export default async function DashboardPage() {
     { label: "Over time limit", value: counts.quiet, icon: Hourglass, href: "/my-issues?show=quiet", alert: ORANGE },
   ];
 
+  const cards: DashboardCards = {
+    mine: {
+      title: "Assigned to you",
+      content: (
+        <div className="grid gap-3 @3xs:grid-cols-2 @xl:grid-cols-3 @3xl:grid-cols-5">
+          {tiles.map(({ label, value, icon: Icon, href, alert }) => (
+            <Link
+              key={label}
+              href={href}
+              className="flex items-center gap-3 rounded-lg border border-border p-3 transition-colors hover:border-ring dark:border-input"
+            >
+              <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", value > 0 ? alert : "bg-muted text-muted-foreground")}>
+                <Icon className="h-4 w-4" />
+              </span>
+              <span className="flex min-w-0 flex-col">
+                <span className="text-2xl font-semibold leading-7 text-foreground">{value}</span>
+                <span className="text-xs text-muted-foreground">{label}</span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      ),
+    },
+    weeks: {
+      title: "New and closed issues",
+      note: `Per week in all projects you can see, last ${WEEKS} weeks`,
+      content: weeks.some((w) => w.created + w.closed > 0) ? (
+        <WeeklyChart weeks={weeks} />
+      ) : (
+        <Empty>No issues were created or closed in the last {WEEKS} weeks.</Empty>
+      ),
+    },
+    progress: {
+      title: "Overall progress",
+      note: "All projects in progress together",
+      content: progress.total === 0 ? <Empty>There are no issues in unfinished projects yet.</Empty> : <OverallProgress progress={progress} />,
+    },
+    attention: {
+      title: "Needs your attention",
+      content: (
+        <>
+          <AttentionList issues={attention} />
+          {attentionTotal > attention.length && <More href="/my-issues">{attentionTotal - attention.length} more in My Issues</More>}
+        </>
+      ),
+    },
+    priorities: { title: "Your open issues by priority", content: <PriorityBars priorities={priorities} /> },
+    projects: {
+      title: "Projects in progress",
+      content: (
+        <>
+          {projects.length === 0 ? <Empty>You can&apos;t see any unfinished projects.</Empty> : <ProjectList projects={projects} />}
+          {projectTotal > projects.length && <More href="/reports/projects">{projectTotal - projects.length} more in Reports</More>}
+        </>
+      ),
+    },
+  };
+  const cookie = layoutCookie(user.id);
+
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       <header className="flex items-center gap-2 border-b border-border px-5 py-3">
@@ -39,85 +101,9 @@ export default async function DashboardPage() {
         <span className="ml-auto text-xs text-muted-foreground">{formatDay(today())}</span>
       </header>
       <div className="flex-1 overflow-y-auto bg-muted/40 p-4 dark:bg-transparent sm:p-6">
-        <div className="flex flex-col gap-4">
-          <section aria-labelledby="my-issues" className="flex flex-col gap-3">
-            <h2 id="my-issues" className="text-sm font-semibold text-foreground">Assigned to you</h2>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-              {tiles.map(({ label, value, icon: Icon, href, alert }) => (
-                <Link
-                  key={label}
-                  href={href}
-                  className="flex items-center gap-3 rounded-xl border border-border bg-background p-4 shadow-sm transition-colors hover:border-ring dark:border-input"
-                >
-                  <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", value > 0 ? alert : "bg-muted text-muted-foreground")}>
-                    <Icon className="h-4 w-4" />
-                  </span>
-                  <span className="flex min-w-0 flex-col">
-                    <span className="text-2xl font-semibold leading-7 text-foreground">{value}</span>
-                    <span className="text-xs text-muted-foreground">{label}</span>
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </section>
-
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Card id="weeks" title="New and closed issues" note={`Per week in all projects you can see, last ${WEEKS} weeks`} className="lg:col-span-2">
-              {weeks.some((w) => w.created + w.closed > 0) ? <WeeklyChart weeks={weeks} /> : <Empty>No issues were created or closed in the last {WEEKS} weeks.</Empty>}
-            </Card>
-            <Card id="progress" title="Overall progress" note="All projects in progress together">
-              {progress.total === 0 ? <Empty>There are no issues in unfinished projects yet.</Empty> : <OverallProgress progress={progress} />}
-            </Card>
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Card id="attention" title="Needs your attention" className="lg:col-span-2">
-              <AttentionList issues={attention} />
-              {attentionTotal > attention.length && <More href="/my-issues">{attentionTotal - attention.length} more in My Issues</More>}
-            </Card>
-            <Card id="priorities" title="Your open issues by priority">
-              <PriorityBars priorities={priorities} />
-            </Card>
-          </div>
-
-          <Card id="projects" title="Projects in progress">
-            {projects.length === 0 ? (
-              <Empty>You can&apos;t see any unfinished projects.</Empty>
-            ) : (
-              <>
-                <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                  {PROGRESS_PARTS.map((part) => (
-                    <li key={part.key} className="flex items-center gap-1.5">
-                      <span className={cn("h-2.5 w-2.5 rounded-sm", part.color)} /> {part.label}
-                    </li>
-                  ))}
-                </ul>
-                <ul className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
-                  {projects.map((project) => (
-                    <li key={project.id} className="min-w-0">
-                      <ProjectCard project={project} />
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {projectTotal > projects.length && <More href="/reports/projects">{projectTotal - projects.length} more in Reports</More>}
-          </Card>
-        </div>
+        <DashboardGrid cards={cards} cookie={cookie} saved={(await cookies()).get(cookie)?.value} />
       </div>
     </div>
-  );
-}
-
-function Card({ id, title, note, className, children }: { id: string; title: string; note?: string; className?: string; children: React.ReactNode }) {
-  return (
-    <section aria-labelledby={id} className={cn("flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-background p-4 shadow-sm dark:border-input sm:p-5", className)}>
-      <div className="flex flex-col gap-0.5">
-        <h2 id={id} className="text-sm font-semibold text-foreground">{title}</h2>
-        {note && <p className="text-xs text-muted-foreground">{note}</p>}
-      </div>
-      {children}
-    </section>
   );
 }
 
@@ -178,7 +164,7 @@ function PriorityBars({ priorities }: { priorities: Dashboard["priorities"] }) {
 function OverallProgress({ progress }: { progress: Dashboard["progress"] }) {
   return (
     <>
-      <p className="flex items-baseline gap-2">
+      <p className="flex flex-wrap items-baseline gap-x-2">
         <span className="text-5xl font-semibold tracking-tight text-foreground">{percentDone(progress)}%</span>
         <span className="text-xs text-muted-foreground">
           {progress.done} of {progress.total} closed
@@ -191,6 +177,27 @@ function OverallProgress({ progress }: { progress: Dashboard["progress"] }) {
             <span className={cn("h-2.5 w-2.5 rounded-sm", part.color)} />
             <span className="flex-1 text-muted-foreground">{part.label}</span>
             <span className="font-semibold tabular-nums text-foreground">{partCount(progress, part.key)}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function ProjectList({ projects }: { projects: DashboardProject[] }) {
+  return (
+    <>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        {PROGRESS_PARTS.map((part) => (
+          <li key={part.key} className="flex items-center gap-1.5">
+            <span className={cn("h-2.5 w-2.5 rounded-sm", part.color)} /> {part.label}
+          </li>
+        ))}
+      </ul>
+      <ul className="grid gap-3 @2xl:grid-cols-2 @6xl:grid-cols-3">
+        {projects.map((project) => (
+          <li key={project.id} className="min-w-0">
+            <ProjectCard project={project} />
           </li>
         ))}
       </ul>
