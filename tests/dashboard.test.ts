@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
-import { getDashboard, WEEKS } from "@/lib/dashboard";
+import { getDashboard, getIssueScope, WEEKS } from "@/lib/dashboard";
 import { addDays, fromDay, today } from "@/lib/due-dates";
 import { MEMBER_GRANTS, serializeGrants } from "@/lib/grants";
 import { prisma } from "@/lib/prisma";
@@ -166,4 +166,40 @@ test("weeks count when issues were created and closed", async () => {
 
   const weeks = (await dashboard("ann")).weeks.map((w, i) => [w.created - before[i].created, w.closed - before[i].closed]);
   assert.deepEqual(weeks, [[1, 0], [1, 1], [0, 0], [0, 0], [0, 1], [0, 0], [0, 0], [0, 0]]);
+});
+
+test("the issues behind a number are the ones it counted", async () => {
+  const user = { id: ids.ann, role: { permissions } };
+  const { projects, progress, weeks } = await getDashboard(user);
+  const size = async (params: object) => (await getIssueScope(user, { ...params }))!.ids.size;
+
+  assert.ok(progress.done > 0 && progress.started > 0);
+  assert.equal(await size({ show: "done" }), progress.done);
+  assert.equal(await size({ show: "started" }), progress.started);
+  assert.equal(await size({ show: "waiting" }), progress.total - progress.done - progress.started);
+  for (const p of projects) {
+    assert.equal(await size({ show: "done", project: p.id }), p.done);
+    assert.equal(await size({ show: "started", project: p.id }), p.started);
+    assert.equal(await size({ show: "waiting", project: p.id }), p.total - p.done - p.started);
+    assert.equal(await size({ show: "overdue", project: p.id }), p.overdue);
+    assert.equal(await size({ show: "blocked", project: p.id }), p.blocked);
+  }
+  assert.ok(projects.some((p) => p.overdue > 0) && projects.some((p) => p.blocked > 0));
+  for (const w of weeks) {
+    assert.equal(await size({ created: w.start }), w.created);
+    assert.equal(await size({ closed: w.start }), w.closed);
+  }
+  assert.ok(weeks.some((w) => w.closed > 0));
+});
+
+test("an address can't reach a hidden project, and nonsense shows everything", async () => {
+  const hidden = await prisma.project.findFirstOrThrow({ where: { name: `hidden-${run}` } });
+  const user = { id: ids.ann, role: { permissions } };
+  const scope = await getIssueScope(user, { show: "overdue", project: hidden.id });
+  assert.equal(scope!.ids.size, 0);
+  assert.ok(!scope!.label.includes("hidden"));
+  assert.ok((await getIssueScope({ ...user, id: ids.bob }, { show: "overdue", project: hidden.id }))!.ids.size > 0);
+  for (const params of [{}, { show: "toString" }, { show: ["done"] }, { created: "2026-02-30" }, { closed: "x" }, { project: hidden.id }]) {
+    assert.equal(await getIssueScope(user, params), null);
+  }
 });

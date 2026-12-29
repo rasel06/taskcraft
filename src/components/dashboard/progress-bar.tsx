@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 export interface Progress {
@@ -12,7 +13,9 @@ export const PROGRESS_PARTS = [
   { key: "waiting", label: "Not started", color: "bg-input" },
 ] as const;
 
-export const partCount = (p: Progress, key: (typeof PROGRESS_PARTS)[number]["key"]) =>
+type PartKey = (typeof PROGRESS_PARTS)[number]["key"];
+
+export const partCount = (p: Progress, key: PartKey) =>
   key === "waiting" ? p.total - p.done - p.started : p[key];
 
 export const percentDone = (p: Progress) => {
@@ -21,16 +24,23 @@ export const percentDone = (p: Progress) => {
   return p.done === p.total ? 100 : Math.min(99, Math.round((p.done / p.total) * 100));
 };
 
-// The numbers must be written next to it: the bar itself is only a picture.
-export function ProgressBar({ progress, className }: { progress: Progress; className?: string }) {
+// The numbers, and with `href` the links too, must be written next to it: the
+// bar itself is only for the eye and the mouse.
+export function ProgressBar({ progress, className, href }: { progress: Progress; className?: string; href?: (part: PartKey) => string }) {
   return (
     <span aria-hidden className={cn("flex h-2 gap-0.5 overflow-hidden rounded-full", className)}>
       {progress.total === 0 ? (
         <span className="flex-1 bg-muted" />
       ) : (
-        PROGRESS_PARTS.map(({ key, color }) => {
+        PROGRESS_PARTS.map(({ key, label, color }) => {
           const count = partCount(progress, key);
-          return count > 0 && <span key={key} className={color} style={{ flex: `${count} 0 0` }} />;
+          if (count === 0) return null;
+          const style = { flex: `${count} 0 0` };
+          return href ? (
+            <Link key={key} href={href(key)} tabIndex={-1} title={`${label}: ${count}`} className={cn(color, "hover:brightness-110")} style={style} />
+          ) : (
+            <span key={key} className={color} style={style} />
+          );
         })
       )}
     </span>

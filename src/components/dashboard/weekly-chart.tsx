@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { ChartColumn, Table2 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { DashboardWeek } from "@/lib/dashboard";
@@ -24,6 +25,7 @@ export function WeeklyChart({ weeks }: { weeks: DashboardWeek[] }) {
   const ticks = axisTicks(Math.max(...weeks.flatMap((w) => [w.created, w.closed])));
   const top = ticks[ticks.length - 1];
   const range = (w: DashboardWeek) => `${formatDay(w.start, false)} – ${formatDay(w.end, false)}`;
+  const href = (w: DashboardWeek, key: (typeof SERIES)[number]["key"]) => `/views?${key}=${w.start}`;
   const Icon = asTable ? ChartColumn : Table2;
 
   return (
@@ -60,7 +62,15 @@ export function WeeklyChart({ weeks }: { weeks: DashboardWeek[] }) {
               <tr key={w.start}>
                 <td className="py-1.5">{range(w)}</td>
                 {SERIES.map((s) => (
-                  <td key={s.key} className="py-1.5 text-right">{w[s.key]}</td>
+                  <td key={s.key} className="py-1.5 text-right">
+                    {w[s.key] > 0 ? (
+                      <Link href={href(w, s.key)} aria-label={`${w[s.key]} ${s.label.toLowerCase()}, ${range(w)}`} className="underline decoration-input underline-offset-2 hover:decoration-current">
+                        {w[s.key]}
+                      </Link>
+                    ) : (
+                      0
+                    )}
+                  </td>
                 ))}
               </tr>
             ))}
@@ -82,15 +92,26 @@ export function WeeklyChart({ weeks }: { weeks: DashboardWeek[] }) {
                 {weeks.map((w, i) => (
                   <Tooltip key={w.start} delayDuration={0}>
                     <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label={`${range(w)}: ${w.created} new, ${w.closed} closed`}
-                        className="flex h-full min-w-0 flex-1 cursor-default items-end justify-center gap-0.5 rounded-t-md px-1 hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                      >
-                        {SERIES.map((s) => (
-                          <span key={s.key} className={cn("w-full max-w-6 rounded-t", s.color)} style={{ height: `${(w[s.key] / top) * 100}%` }} />
-                        ))}
-                      </button>
+                      <div className="flex h-full min-w-0 flex-1 gap-0.5 rounded-t-md px-1 hover:bg-muted/60">
+                        {/* The space above and beside a bar belongs to it, so that short ones are easy to hit. */}
+                        {SERIES.map((s, side) =>
+                          w[s.key] === 0 ? (
+                            <span key={s.key} className="flex-1" />
+                          ) : (
+                            <Link
+                              key={s.key}
+                              href={href(w, s.key)}
+                              aria-label={`${w[s.key]} ${s.label.toLowerCase()}, ${range(w)}`}
+                              className={cn(
+                                "group/bar flex h-full min-w-0 flex-1 items-end rounded-t focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                                side === 0 && "justify-end",
+                              )}
+                            >
+                              <span className={cn("w-full max-w-6 rounded-t group-hover/bar:brightness-110", s.color)} style={{ height: `${(w[s.key] / top) * 100}%` }} />
+                            </Link>
+                          ),
+                        )}
+                      </div>
                     </TooltipTrigger>
                     <TooltipContent className="flex flex-col gap-1 px-2.5 py-1.5">
                       <span className="text-muted-foreground">{i === weeks.length - 1 ? "This week" : range(w)}</span>
