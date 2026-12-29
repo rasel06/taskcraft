@@ -27,6 +27,12 @@ export function AccentProvider({ children }: { children: React.ReactNode }) {
   const [stored, setStored] = useStoredValue(STORAGE_KEY);
   const accent = isAccentKey(stored) ? stored : DEFAULT_ACCENT;
 
+  // The script below does this before the page is first shown, but it can't run
+  // when the browser builds the page itself, such as for "not found".
+  React.useLayoutEffect(() => {
+    if (isAccentKey(stored)) document.documentElement.setAttribute("data-accent", stored);
+  }, [stored]);
+
   const setAccent = React.useCallback((next: AccentKey) => {
     document.documentElement.setAttribute("data-accent", next);
     setStored(next);
