@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { withoutCreator } from "@/lib/project-members";
 
 export interface NotifiableUser {
   id: string;
@@ -19,20 +20,21 @@ const notifiableSelect = {
 } as const;
 
 // Everyone who should hear about a project-level change: its lead plus
-// every ProjectMember, deduped.
+// every ProjectMember, deduped. The creator only counts when they lead it.
 export async function projectRecipients(projectId: string): Promise<NotifiableUser[]> {
   const project = await prisma.project.findUnique({
     where: { id: projectId },
     select: {
+      creatorId: true,
       lead: { select: notifiableSelect },
-      members: { select: { user: { select: notifiableSelect } } },
+      members: { select: { userId: true, user: { select: notifiableSelect } } },
     },
   });
   if (!project) return [];
 
   const byId = new Map<string, NotifiableUser>();
   byId.set(project.lead.id, project.lead);
-  for (const m of project.members) byId.set(m.user.id, m.user);
+  for (const m of withoutCreator(project)) byId.set(m.user.id, m.user);
   return Array.from(byId.values());
 }
 

@@ -421,11 +421,15 @@
       <ul class="plain">
         <li><strong>Assigned to you</strong> counts your open issues, and how many are overdue, due soon, <a href="#blocked">blocked</a>, or over the <a href="#settings-issues">time limit</a> for their priority.</li>
         <li><strong>New and closed issues</strong> is a chart of the last 8 weeks, for all projects you can see. Point at a week for its numbers, or select <strong>Show table</strong>. An issue you reopen no longer counts as closed.</li>
-        <li><strong>Overall progress</strong> shows how much of the work in unfinished projects is closed, in progress and not started. Cancelled issues count as closed.</li>
+        <li><strong>Overall progress</strong> shows how much of the work in unfinished projects is closed, in progress and not started. Issues in progress count partly, see <a href="#progress">How progress is worked out</a>.</li>
         <li><strong>Needs your attention</strong> lists your most urgent issues.</li>
         <li><strong>Your open issues by priority</strong> compares how many you have of each.</li>
         <li><strong>Projects in progress</strong> shows the same progress for each unfinished project. Projects with the most overdue issues come first. Drafts aren't included.</li>
       </ul>
+
+      <h3 id="progress">How progress is worked out</h3>
+      <p>Each issue counts by its status. Not started is 0%, and closed is 100%, cancelled issues included. Statuses in progress split the way in between by their order in the project: with only In Progress it counts as 50%, and with In Progress, In Review and Testing they count as 25%, 50% and 75%. The project's progress is the average of its issues. In a progress bar the solid part is as long as the percentage, and the pale part is what's left of the issues in progress.</p>
+      <p>To change it, open the project's settings and reorder the statuses under <strong>Issue workflow</strong>, or add and remove some. Each one shows its percentage.</p>
 
       <h3>Going to the issues behind a number</h3>
       <p>Select any number, bar or part of a progress bar to open exactly those issues: for example one week's closed issues, your urgent ones, or what's overdue in a project. A colored line at the top says what you're looking at; select <strong>Show all issues</strong> there to see the rest. Selecting an issue opens it, and selecting a project's card opens the project.</p>
@@ -583,7 +587,7 @@
 
     <section id="projects">
       <h2>Projects</h2>
-      <p>A project groups issues under one team. It has exactly one lead and any number of members, all from that team.</p>
+      <p>A project groups issues under one team. It has exactly one lead and any number of members, all from that team. Whoever creates a project isn't one of its members. They keep the access their role gives them to projects they created, and can also lead it.</p>
 
       <h3>Creating a project</h3>
       <p>Select <strong>+ Project</strong>. Managers can do this in their own teams, and admins in any team.</p>
@@ -614,7 +618,7 @@
       </ul>
 
       <h3>Project settings</h3>
-      <p>Select the gear icon on the project page to change the name, description or lead, manage members, and arrange the issue workflow. To replace the lead, choose a new one. The old lead stays as a member.</p>
+      <p>Select the gear icon on the project page to change the name, description or lead, manage members, and arrange the issue workflow. To replace the lead, choose a new one. The old lead stays as a member, unless they created the project.</p>
       <div class="callout callout-danger">
         <p class="callout-label">Caution</p>
         <p>Deleting a project, under Danger zone, permanently removes its issues and milestones too.</p>
@@ -653,7 +657,7 @@
       <h2>Reports</h2>
       <p>Reports cover the projects you can see. Use <strong>Print / PDF</strong> to print one or save it, or <strong>Export</strong> to get the rows that match your search and filters as an Excel or CSV file.</p>
       <ul class="plain">
-        <li><strong>Project progress:</strong> lead, status, timeline and how much is finished. Cancelled issues count as finished.</li>
+        <li><strong>Project progress:</strong> lead, status, timeline and <a href="#progress">how far along it is</a>.</li>
         <li><strong>Task status by project:</strong> how many issues are in each status.</li>
         <li><strong>Members:</strong> each person's teams, projects and issues. Shown only if your role can view members.</li>
       </ul>

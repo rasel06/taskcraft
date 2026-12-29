@@ -13,11 +13,12 @@ import type { UserLite } from "@/lib/types";
 
 export function ProjectSettingsForm({
   project,
-  members,
+  leads,
   canManage,
 }: {
   project: { id: string; name: string; description: string | null; leadId: string };
-  members: UserLite[];
+  // Who can be chosen as the lead.
+  leads: UserLite[];
   canManage: boolean;
 }) {
   const [name, setName] = React.useState(project.name);
@@ -73,7 +74,7 @@ export function ProjectSettingsForm({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {members.map((m) => (
+            {leads.map((m) => (
               <SelectItem key={m.id} value={m.id}>
                 {m.name}
               </SelectItem>

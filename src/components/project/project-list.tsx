@@ -331,7 +331,7 @@ export function ProjectList({
                       </span>
                       <span className="hidden w-24 items-center justify-end gap-1 text-right text-xs text-faint-foreground md:flex">
                         <Users className="h-3.5 w-3.5 shrink-0" />
-                        {p.memberCount} member{p.memberCount === 1 ? "" : "s"}
+                        {p.memberIds.length} member{p.memberIds.length === 1 ? "" : "s"}
                       </span>
                       <span className="w-16 text-right text-xs text-faint-foreground">{p.issueCount} issues</span>
                     </div>

@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { getDashboard, getIssueScope, WEEKS } from "@/lib/dashboard";
+import { getProjectsStatusReport } from "@/lib/data";
 import { addDays, fromDay, today } from "@/lib/due-dates";
 import { MEMBER_GRANTS, serializeGrants } from "@/lib/grants";
 import { prisma } from "@/lib/prisma";
-import { DEFAULT_PROJECT_STATUSES } from "@/lib/project-status";
+import { DEFAULT_PROJECT_STATUSES, issueShares, percentOf } from "@/lib/project-status";
 
 const run = randomUUID().slice(0, 8);
 // Clean up by name, never by an id: Prisma reads a missing id as "every row".
@@ -60,7 +61,7 @@ test("someone without issues or projects gets an empty dashboard", async () => {
   const { weeks, priorities, ...rest } = await getDashboard({ id: ids.ann, role: null });
   assert.deepEqual(rest, {
     counts: { open: 0, overdue: 0, soon: 0, blocked: 0, quiet: 0 }, attention: [], attentionTotal: 0, projects: [], projectTotal: 0,
-    progress: { total: 0, done: 0, started: 0 },
+    progress: { total: 0, done: 0, started: 0, partial: 0 },
   });
   assert.equal(weeks.length, WEEKS);
   assert.ok(weeks.every((w) => w.created === 0 && w.closed === 0));
@@ -130,11 +131,35 @@ test("progress and priorities add up over every visible project", async () => {
 
   const now = await dashboard("ann");
   const stages = now.projects.find((p) => p.id === id)!;
-  assert.deepEqual([stages.total, stages.done, stages.started], [5, 2, 2]);
-  const grown = (["total", "done", "started"] as const).map((key) => now.progress[key] - before.progress[key]);
-  assert.deepEqual(grown, [5, 2, 2]);
+  assert.deepEqual([stages.total, stages.done, stages.started, stages.partial], [5, 2, 2, 1]);
+  const grown = (["total", "done", "started", "partial"] as const).map((key) => now.progress[key] - before.progress[key]);
+  assert.deepEqual(grown, [5, 2, 2, 1]);
   assert.equal(now.priorities[0].count, 1);
   assert.equal(now.priorities.reduce((n, p) => n + p.count, 0), now.counts.open);
+});
+
+test("an issue moves its project forward with every step of the workflow", async () => {
+  const steps = ["Todo", "Doing", "Review", "Testing", "Shipped"];
+  const id = await project("steps", {
+    issueStatuses: { create: steps.map((name, i) => ({ name, position: i, category: i === 0 ? "planned" : i === 4 ? "completed" : "started" })) },
+  });
+  const only = await issue(id, null, { to: "bob" });
+  const seen: number[] = [];
+  for (const status of steps) {
+    await prisma.issue.update({ where: { id: only }, data: { status } });
+    const p = (await dashboard("ann")).projects.find((p) => p.id === id)!;
+    seen.push(percentOf(p.done + p.partial, p.total));
+    const report = await getProjectsStatusReport({ id: ids.ann, role: { permissions } } as never);
+    assert.equal(report.find((r) => r.id === id)!.progressPct, seen.at(-1), "the report says the same");
+  }
+  assert.deepEqual(seen, [0, 25, 50, 75, 100]);
+});
+
+test("shares follow the order of the workflow, and percentages don't round to an end", () => {
+  const status = (name: string, category: "planned" | "started" | "canceled", position: number) => ({ name, category, position });
+  const shares = issueShares([status("Second", "started", 5), status("New", "planned", 0), status("First", "started", 2), status("Dropped", "canceled", 1)]);
+  assert.deepEqual(Object.fromEntries(shares), { Second: 2 / 3, New: 0, First: 1 / 3, Dropped: 1 });
+  assert.deepEqual([percentOf(0, 0), percentOf(0, 9), percentOf(0.5, 1000), percentOf(999.5, 1000), percentOf(1000, 1000)], [0, 0, 1, 99, 100]);
 });
 
 test("weeks count when issues were created and closed", async () => {

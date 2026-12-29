@@ -27,6 +27,7 @@ export default async function ProjectsPage() {
               teams={creatableTeams}
               users={users}
               issueStatusPresets={issueStatusPresets}
+              currentUserId={user?.id ?? ""}
               trigger={
                 <Button variant="primary" size="sm">
                   <Plus className="h-3.5 w-3.5" /> New project

@@ -139,6 +139,7 @@ export function Sidebar({
               teams={teams.filter((t) => t.canCreateProject)}
               users={users}
               issueStatusPresets={issueStatusPresets ?? []}
+              currentUserId={currentUser?.id ?? ""}
               trigger={
                 collapsed ? (
                   <Button variant="outline" size="sm" className="w-full px-0" title="New project">

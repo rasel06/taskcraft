@@ -110,10 +110,10 @@ export const createProject = reportErrors(async function (input: CreateProjectIn
       startDate: input.startDate ? new Date(input.startDate) : null,
       targetDate: input.targetDate ? new Date(input.targetDate) : null,
       members: {
-        create: Array.from(new Set([input.leadId, ...input.memberIds])).map((userId) => ({
-          userId,
-          role: userId === input.leadId ? "ADMIN" : "MEMBER",
-        })),
+        // The creator is not a member, even when they lead the project.
+        create: Array.from(new Set([input.leadId, ...input.memberIds]))
+          .filter((userId) => userId !== actor.id)
+          .map((userId) => ({ userId, role: userId === input.leadId ? "ADMIN" : "MEMBER" })),
       },
       issueStatuses: { create: workflow },
       milestones: {
@@ -237,13 +237,17 @@ export const updateProject = reportErrors(async function (
 
   const project = await prisma.$transaction(async (tx) => {
     if (newLeadId) {
-      // One lead at a time: the new lead takes over and the old one stays on as a member.
+      // One lead at a time: the new lead takes over and the old one stays on as
+      // a member, except the creator, who never is one.
       await tx.projectMember.updateMany({ where: { projectId, role: "ADMIN" }, data: { role: "MEMBER" } });
-      await tx.projectMember.upsert({
-        where: { projectId_userId: { projectId, userId: newLeadId } },
-        create: { projectId, userId: newLeadId, role: "ADMIN" },
-        update: { role: "ADMIN" },
-      });
+      if (before.creatorId) await tx.projectMember.deleteMany({ where: { projectId, userId: before.creatorId } });
+      if (newLeadId !== before.creatorId) {
+        await tx.projectMember.upsert({
+          where: { projectId_userId: { projectId, userId: newLeadId } },
+          create: { projectId, userId: newLeadId, role: "ADMIN" },
+          update: { role: "ADMIN" },
+        });
+      }
       const people = await tx.user.findMany({ where: { id: { in: [before.leadId, newLeadId] } }, select: { id: true, name: true } });
       const nameOf = (id: string) => people.find((p) => p.id === id)?.name;
       await recordAudit(
@@ -307,10 +311,11 @@ export const updateProject = reportErrors(async function (
 export const addProjectMember = reportErrors(async function (projectId: string, userId: string) {
   const actor = await authorize({ action: "project.update", projectId });
   const [project, addedUser] = await Promise.all([
-    prisma.project.findUnique({ where: { id: projectId }, select: { name: true, teamId: true } }),
+    prisma.project.findUnique({ where: { id: projectId }, select: { name: true, teamId: true, creatorId: true } }),
     prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
   ]);
   if (!project) throw new UserError("Project not found");
+  if (userId === project.creatorId) throw new UserError(`${addedUser?.name ?? "This person"} created this project, so they can't also be a member`);
   await assertInTeam(project.teamId, [userId]);
   const member = await prisma.projectMember.upsert({
     where: { projectId_userId: { projectId, userId } },

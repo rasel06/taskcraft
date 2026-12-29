@@ -2,11 +2,14 @@ import { isSqlite, prisma } from "@/lib/prisma";
 import { issueWhere, projectWhere, teamWhere } from "@/lib/policy";
 import { parseIssueAttachments } from "@/lib/attachments";
 import { toDay } from "@/lib/due-dates";
+import { withoutCreator } from "@/lib/project-members";
 import {
   DEFAULT_ISSUE_STATUS_PRESETS,
   DEFAULT_PROJECT_STATUSES,
   isClosedCategory,
   isProjectStatusCategory,
+  issueShares,
+  percentOf,
   type IssueStatusDef,
   type IssueStatusPresetDef,
   type ProjectStatusCategory,
@@ -259,7 +262,7 @@ export async function getVisibleProjects(user: AuthUser, { teamId, drafts = fals
       team: { select: { id: true, name: true, identifier: true, color: true, icon: true } },
       lead: { select: { id: true, name: true, avatarUrl: true } },
       members: { select: { userId: true } },
-      _count: { select: { issues: true, members: true } },
+      _count: { select: { issues: true } },
     },
   });
   return projects;
@@ -288,8 +291,8 @@ export async function getProjectsOverview(
     startDate: p.startDate?.toISOString() ?? null,
     targetDate: p.targetDate?.toISOString() ?? null,
     issueCount: p._count.issues,
-    memberCount: p._count.members,
-    memberIds: p.members.map((m) => m.userId),
+    creatorId: p.creatorId,
+    memberIds: withoutCreator(p).map((m) => m.userId),
     canManage: editable.has(p.id),
     canDelete: deletable.has(p.id),
     team: p.team,
@@ -414,7 +417,7 @@ export interface ProjectStatusReportRow {
   progressPct: number;
 }
 
-// Backs both report views: project progress (issues done+cancelled / total)
+// Backs both report views: project progress (see issueShares())
 // and the project-by-status breakdown table.
 export async function getProjectsStatusReport(user: AuthUser): Promise<ProjectStatusReportRow[]> {
   const projects = await prisma.project.findMany({
@@ -431,12 +434,11 @@ export async function getProjectsStatusReport(user: AuthUser): Promise<ProjectSt
 
   return projects.map((p) => {
     const workflow = statusesByProject[p.id] ?? [];
-    const closedNames = new Set(workflow.filter((s) => isClosedCategory(s.category)).map((s) => s.name));
+    const shares = issueShares(workflow);
     const counts: Record<string, number> = {};
     for (const s of workflow) counts[s.name] = 0;
     for (const i of p.issues) counts[i.status] = (counts[i.status] ?? 0) + 1;
     const total = p.issues.length;
-    const closed = p.issues.filter((i) => closedNames.has(i.status)).length;
     return {
       id: p.id,
       name: p.name,
@@ -449,7 +451,7 @@ export async function getProjectsStatusReport(user: AuthUser): Promise<ProjectSt
       targetDate: p.targetDate?.toISOString() ?? null,
       total,
       counts,
-      progressPct: total > 0 ? Math.round((closed / total) * 100) : 0,
+      progressPct: percentOf(p.issues.reduce((sum, i) => sum + (shares.get(i.status) ?? 0), 0), total),
     };
   });
 }
@@ -478,7 +480,9 @@ export async function getMembersReport(): Promise<MemberReportRow[]> {
       avatarUrl: true,
       role: { select: { id: true, name: true } },
       teamMemberships: { select: { team: { select: { identifier: true } } } },
-      _count: { select: { projectMemberships: true, assignedIssues: true, createdIssues: true } },
+      projectsLed: { select: { id: true } },
+      projectMemberships: { select: { projectId: true, project: { select: { creatorId: true } } } },
+      _count: { select: { assignedIssues: true, createdIssues: true } },
     },
   });
 
@@ -490,7 +494,11 @@ export async function getMembersReport(): Promise<MemberReportRow[]> {
     avatarUrl: u.avatarUrl,
     role: u.role,
     teams: u.teamMemberships.map((tm) => tm.team.identifier),
-    projectCount: u._count.projectMemberships,
+    // Led or joined. Having created a project doesn't count by itself.
+    projectCount: new Set([
+      ...u.projectsLed.map((p) => p.id),
+      ...u.projectMemberships.filter((m) => m.project.creatorId !== u.id).map((m) => m.projectId),
+    ]).size,
     assignedIssueCount: u._count.assignedIssues,
     createdIssueCount: u._count.createdIssues,
   }));
@@ -616,21 +624,27 @@ export async function getIssueStatusUsage(projectId: string): Promise<Record<str
   return Object.fromEntries(groups.map((g) => [g.status, g._count._all]));
 }
 
-// The category of an issue's status in its own project's workflow. Undefined
-// when the workflow doesn't have that status.
-export async function getIssueCategoryLookup(projectIds: string[]): Promise<(projectId: string, status: string) => ProjectStatusCategory | undefined> {
+// What an issue's status means in its own project's workflow: its category, and
+// how far along the issue is, from 0 to 1. Undefined when the workflow doesn't
+// have that status.
+export async function getIssueStatusLookup(
+  projectIds: string[],
+): Promise<(projectId: string, status: string) => { category: ProjectStatusCategory; share: number } | undefined> {
   const byProject = await getIssueStatusesByProject(Array.from(new Set(projectIds)));
-  const categories = new Map(
-    Object.entries(byProject).flatMap(([projectId, list]) => list.map((s) => [`${projectId}\u0000${s.name}`, s.category] as const)),
+  const statuses = new Map(
+    Object.entries(byProject).flatMap(([projectId, workflow]) => {
+      const shares = issueShares(workflow);
+      return workflow.map((s) => [`${projectId}\u0000${s.name}`, { category: s.category, share: shares.get(s.name) ?? 0 }] as const);
+    }),
   );
-  return (projectId, status) => categories.get(`${projectId}\u0000${status}`);
+  return (projectId, status) => statuses.get(`${projectId}\u0000${status}`);
 }
 
 // Whether an issue's status counts as closed (completed or canceled category)
 // in its own project's workflow.
 export async function getClosedIssueStatusLookup(projectIds: string[]): Promise<(projectId: string, status: string) => boolean> {
-  const categoryOf = await getIssueCategoryLookup(projectIds);
-  return (projectId, status) => isClosedCategory(categoryOf(projectId, status) ?? "");
+  const statusOf = await getIssueStatusLookup(projectIds);
+  return (projectId, status) => isClosedCategory(statusOf(projectId, status)?.category ?? "");
 }
 
 // Names for the ids stored in issue activity values: assignee user ids,

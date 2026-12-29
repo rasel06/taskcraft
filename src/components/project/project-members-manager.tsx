@@ -18,6 +18,7 @@ export function ProjectMembersManager({
   projectId,
   members,
   teamUsers,
+  creator,
   leadId,
   canManage,
   currentUserId,
@@ -26,12 +27,14 @@ export function ProjectMembersManager({
   members: Member[];
   // Members of the project's team: the only people who can be added.
   teamUsers: UserLite[];
+  // Shown apart from the members; null when it isn't known.
+  creator: UserLite | null;
   leadId: string;
   canManage: boolean;
   currentUserId: string;
 }) {
   const memberIds = new Set(members.map((m) => m.userId));
-  const addable = teamUsers.filter((u) => !memberIds.has(u.id));
+  const addable = teamUsers.filter((u) => !memberIds.has(u.id) && u.id !== creator?.id);
 
   async function add(userId: string) {
     try {
@@ -53,6 +56,16 @@ export function ProjectMembersManager({
 
   return (
     <div className="flex max-w-md flex-col gap-3">
+      {creator && (
+        <div className="flex items-center gap-2 rounded-md border border-dashed border-input bg-muted/30 px-3 py-2">
+          <UserAvatar user={creator} className="h-6 w-6" />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm text-foreground">{creator.name}</div>
+            <div className="text-xs text-muted-foreground">Created this project. Not counted as a member.</div>
+          </div>
+          <span className="text-xs text-muted-foreground">{creator.id === leadId ? "Creator and lead" : "Creator"}</span>
+        </div>
+      )}
       {canManage && addable.length > 0 && (
         <Select value="" onValueChange={add}>
           <SelectTrigger>
@@ -74,6 +87,7 @@ export function ProjectMembersManager({
           Only members of the project&apos;s team can be added. Change the lead under General.
         </p>
       )}
+      {members.length === 0 && <p className="text-xs text-muted-foreground">No members yet.</p>}
       <ul className="flex flex-col gap-1">
         {members.map((m) => (
           <li
