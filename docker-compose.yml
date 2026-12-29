@@ -3,7 +3,7 @@ services:
   # Next.js application
   # ==========================================================
   taskcraft:
-    image: 172.18.18.66:4040/rasel/taskcraft:v1
+    image: 172.18.18.66:4040/rasel/taskcraft:v1.0.3
     container_name: taskcraft
     restart: unless-stopped
 
@@ -20,6 +20,10 @@ services:
     ports:
       - "4141:3000"
 
+    # Attachments must outlive the container, which is replaced on every deploy.
+    volumes:
+      - taskcraft_uploads:/app/uploads
+
     networks:
       - finx-network
 
@@ -30,7 +34,7 @@ services:
   # Telegram bot
   # ==========================================================
   taskcraft_telegram_bot:
-    image: 172.18.18.66:4040/rasel/taskcraft:v1
+    image: 172.18.18.66:4040/rasel/taskcraft:v1.0.3
     container_name: taskcraft_telegram_bot
     restart: unless-stopped
 
@@ -50,6 +54,10 @@ services:
 
     networks:
       - finx-network
+
+volumes:
+  taskcraft_uploads:
+    name: taskcraft_uploads
 
 networks:
   finx-network:

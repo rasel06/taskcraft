@@ -14,7 +14,7 @@
     "db:backfill": "node --env-file=.env scripts/backfill-permissions.js",
     "db:studio": "prisma studio",
     "telegram:bot": "node --env-file=.env scripts/telegram-bot.js",
-    "podman-build": "podman build --build-arg APP_URL=http://172.18.18.66:4141 -t 172.18.18.66:4040/rasel/taskcraft:v1.0.2 ."
+    "podman-build": "podman build --build-arg APP_URL=http://172.18.18.66:4141 -t 172.18.18.66:4040/rasel/taskcraft:v1.0.3 ."
   },
   "prisma": {
     "seed": "node prisma/seed.js"
